@@ -163,6 +163,16 @@ export function initialOf(name: string): string {
   return trimmed === '' ? '?' : trimmed[0].toUpperCase()
 }
 
+/** First word of the account name, for the badge beside the avatar.
+ * Kept next to initialOf: both speak the same "name → identity chip"
+ * rule — separators are spaces, hyphens or underscores, so a stored
+ * "single-server-test" reads as "Single", "Rafael Alves" as "Rafael". */
+export function firstNameOf(name: string): string {
+  const word = name.trim().split(/[\s_-]+/)[0] ?? ''
+  if (word === '') return ''
+  return word[0].toUpperCase() + word.slice(1)
+}
+
 /** Message for the global error area — ApiError detail wins, never generic */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message

@@ -277,23 +277,24 @@ multi-column ledgers where the rows are many:
 - [ ] The bottom nav stays (thumb reach is not a desktop-only concern).
 - [ ] Smoke at both 390×844 and 768×1024: no stretched rows, no orphan
       whitespace, no overflow at either width.
-  - [ ] M12 polish (post-smoke gaps vs tablet3):
-      - [ ] Profile: show the account NAME beside the avatar at tablet width
-            (tablet3 header has name + type under the h1, app shows type only).
-      - [ ] Net worth: month-over-month comparison line ("▲ R$ X this month
-            (+Y%)", tablet3 `.delta`) — currently only the one-currency note.
-      - [ ] Tint: dark mode background is too grey — tablet3's dark `--bg`
-            (#0e1218) leans blue; the app's tinted themes should tint the
-            background/surface too, not just the accent - Dark+Blue should be
-            equal Tablet3
-      - [ ] Equal gaps: vertical and horizontal spacing between cards and
-            panels must match (current grid: row-gap ≠ column-gap and section
-            margins vary).
-      - [ ] Recent ledger: both columns must look identical — the right
-            column has a top bar the left one lacks (border/padding mismatch
-            in the two-column split).
-      - [ ] Bug: wallet "Dollars" balance renders as "..." — investigate
-            (sum excludes it? formatting? multi-currency note?).
+  - [x] M12 polish (post-smoke gaps vs tablet3):
+      - [x] Profile: show the account NAME beside the avatar at tablet width
+            (header `.who` shows the name; type label dead code removed).
+      - [x] Net worth: month-over-month comparison line — `netWorthMonthDelta`
+            (wallets.ts, pure, 4 specs): "▲ 2,000.00 this month (+30.2%)",
+            reconstructed from the month's flow; ▼ falls to the error color;
+            mixed currencies or no flow stay out.
+      - [x] Tint: dark neutrals — every theme carries `bgDark`/`surfaceDark`/
+            `borderDark`; `applyTheme` sets `--bg`/`--surface`/`--border`,
+            light mode stays neutral. Azure dark = tablet3's #0e1218/#161b23.
+      - [x] Equal gaps: one rhythm — grid `gap: 0.9rem` both axes, card
+            margins zeroed in the grid (the gap owns the spacing).
+      - [x] Recent ledger: grid columns need border logic of their own —
+            `+ .tx` cannot see columns; rows now border-bottom with the
+            last two (one per column) clean.
+      - [x] Bug: wallet "Dollars" balance "..." — the wallet is soft-deleted
+            and `liveBalances` feeds the row; the ROW now reads the raw
+            balance (dimmed by `del`), sums stay on live wallets.
 
 
 ## M13 — Bulk insert

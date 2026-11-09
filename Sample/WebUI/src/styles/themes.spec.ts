@@ -81,7 +81,15 @@ describe('applyTheme / clearTheme', () => {
     expect(doc._props.get('--accent'))
       .toBe(`light-dark(${themes.azure.accent}, ${themes.azure.accentDark})`)
     expect(doc._props.get('--accent-soft'))
+    expect(doc._props.get('--accent-soft'))
       .toBe(`light-dark(${themes.azure.accentSoft}, ${themes.azure.accentSoftDark})`)
+    // dark neutrals — the page itself carries the hue in the dark
+    expect(doc._props.get('--bg'))
+      .toBe(`light-dark(#f6f7f9, ${themes.azure.bgDark})`)
+    expect(doc._props.get('--surface'))
+      .toBe(`light-dark(#ffffff, ${themes.azure.surfaceDark})`)
+    expect(doc._props.get('--border'))
+      .toBe(`light-dark(#d7dbe2, ${themes.azure.borderDark})`)
   })
 
   it('every registry theme produces the full light-dark pair', () => {
@@ -102,6 +110,9 @@ describe('applyTheme / clearTheme', () => {
     clearTheme(doc)
     expect(doc._props.has('--accent')).toBe(false)
     expect(doc._props.has('--accent-soft')).toBe(false)
+    expect(doc._props.has('--bg')).toBe(false)
+    expect(doc._props.has('--surface')).toBe(false)
+    expect(doc._props.has('--border')).toBe(false)
   })
 })
 

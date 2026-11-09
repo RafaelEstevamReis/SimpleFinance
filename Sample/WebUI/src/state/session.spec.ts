@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { parsePreferences } from '../state/session'
 import { applyMode, clearMode, isModeName } from '../styles/mode'
 import { isAccountTypeName, labelOfAccountType } from '../api/accountTypes'
-import { initialOf } from '../state/session'
+import { firstNameOf, initialOf } from '../state/session'
 
 function memStorage(): Storage {
   const map = new Map<string, string>()
@@ -110,5 +110,20 @@ describe('avatar initial', () => {
     expect(initialOf('  shed studio')).toBe('S')
     expect(initialOf('   ')).toBe('?')
     expect(initialOf('')).toBe('?')
+  })
+})
+
+describe('badge first name', () => {
+  it('the first word, capitalised', () => {
+    expect(firstNameOf('Rafael Alves')).toBe('Rafael')
+    expect(firstNameOf('zotech labs')).toBe('Zotech')
+  })
+  it('hyphens and underscores read as spaces', () => {
+    expect(firstNameOf('single-server-test')).toBe('Single')
+    expect(firstNameOf('shed_studio')).toBe('Shed')
+  })
+  it('a single word passes through capitalised; empty is empty', () => {
+    expect(firstNameOf('rafael')).toBe('Rafael')
+    expect(firstNameOf('  ')).toBe('')
   })
 })

@@ -1,7 +1,7 @@
 // wallets.ts — pure money formatting and the cross-currency rule.
 
 import { describe, expect, it } from 'vitest'
-import { formatMoney, liveBalances, netWorthLabel, normalizeCurrency, sumByCurrency } from './wallets'
+import { formatMoney, liveBalances, netWorthLabel, netWorthMonthDelta, normalizeCurrency, sumByCurrency } from './wallets'
 import type { WalletBalanceResponse, WalletResponse } from './types'
 
 function bal(walletId: number, baseCurrency: string, balance: number): WalletBalanceResponse {
@@ -78,5 +78,25 @@ describe('netWorthLabel', () => {
 
   it('no balances: placeholder, not zero', () => {
     expect(netWorthLabel([])).toBe('—')
+  })
+})
+
+describe('netWorthMonthDelta', () => {
+  it('a month with flow: arrow, amount, share of the net', () => {
+    expect(netWorthMonthDelta([bal(1, 'BRL', 6615.2)], { income: 3000, expense: -1000 }))
+      .toBe('▲ 2,000.00 this month (+30.2%)')
+  })
+
+  it('a negative move: the down arrow and the minus sign', () => {
+    expect(netWorthMonthDelta([bal(1, 'BRL', 500)], { income: 0, expense: -100 }))
+      .toBe('▼ −100.00 this month (−20.0%)')
+  })
+
+  it('no flow this month: no line at all', () => {
+    expect(netWorthMonthDelta([bal(1, 'BRL', 500)], { income: 0, expense: 0 })).toBe('')
+  })
+
+  it('mixed currencies: no total, no comparison', () => {
+    expect(netWorthMonthDelta([bal(1, 'BRL', 500), bal(2, 'USD', 5)], { income: 1, expense: 0 })).toBe('')
   })
 })

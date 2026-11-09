@@ -10,7 +10,7 @@ import { activeClient, errorMessage, session } from '../state/session'
 import type { CategoryResponse, TransactionResponse, WalletBalanceResponse, WalletResponse } from '../api/types'
 import { budgetNote, budgetTrack, monthlyBudgetRow, sumSpentByCategory } from '../api/categories'
 import { monthWindow, monthWindowOffset } from '../api/months'
-import { formatMoney, liveBalances, netWorthLabel, sumByCurrency } from '../api/wallets'
+import { formatMoney, liveBalances, netWorthLabel, netWorthMonthDelta, sumByCurrency } from '../api/wallets'
 import { chartBars, monthSeries, recentRows, upcomingDue } from '../api/dashboard'
 import { rowDate } from '../api/book'
 import { availableActions, payAsToday, payOnDue, reverseRow, unreverseRow, type QuickActionName } from '../api/actions'
@@ -18,6 +18,7 @@ import { availableActions, payAsToday, payOnDue, reverseRow, unreverseRow, type 
 const router = useRouter()
 const wallets = ref<WalletResponse[]>([])
 const balances = ref<WalletBalanceResponse[]>([])
+const allBalances = ref<WalletBalanceResponse[]>([])
 const categories = ref<CategoryResponse[]>([])
 const spent = ref<Map<number, number>>(new Map())
 const transactions = ref<TransactionResponse[]>([])
@@ -32,6 +33,7 @@ async function load(): Promise<void> {
   try {
     const [w, b] = await Promise.all([client.wallets(), client.walletBalances()])
     wallets.value = w
+    allBalances.value = b
     balances.value = liveBalances(w, b)
     // one wide search feeds everything: month spend, recent, due, chart.
     // From the first day of the oldest chart month to the end of this one
@@ -107,9 +109,17 @@ const netNote = computed<string>(() => {
   return `Balances in ${currencies} currencies — no single total`
 })
 const budgetRow = computed<string>(() => monthlyBudgetRow(spent.value, categories.value))
+const monthDelta = computed<string>(() => {
+  const currencies = sumByCurrency(balances.value).size
+  if (!loaded.value || currencies !== 1) return ''
+  const thisMonth = series.value[series.value.length - 1]
+  return netWorthMonthDelta(balances.value, thisMonth)
+})
 
 function balanceOf(walletId: number): number | null {
-  return balances.value.find(b => b.walletId === walletId)?.balance ?? null
+  // the wallet ROW shows the real balance even when soft-deleted — the
+  // row is dimmed, the sums (net worth, chart) stay on liveBalances
+  return allBalances.value.find(b => b.walletId === walletId)?.balance ?? null
 }
 
 function trackOf(category: CategoryResponse): { pct: number; over: boolean } | null {
@@ -197,6 +207,7 @@ function rowAmount(tx: TransactionResponse): { text: string; cls: string } {
     <div class="balance">
       <div class="lbl">Net worth</div>
       <div class="val" :class="{ muted: net === '—' }">{{ net }}</div>
+      <div v-if="monthDelta" class="delta" :class="{ down: monthDelta.startsWith('▼') }">{{ monthDelta }}</div>
       <div class="delta muted">{{ netNote }}</div>
       <div v-if="budgetRow" class="brow">
         <span class="lbl">Budget</span>
@@ -324,6 +335,7 @@ function rowAmount(tx: TransactionResponse): { text: string; cls: string } {
 .balance .lbl { font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .balance .val { font-family: 'SF Mono', ui-monospace, Consolas, monospace; font-size: 2.1rem; margin: 0.25rem 0; font-variant-numeric: tabular-nums; }
 .balance .delta { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; color: var(--success); }
+.balance .delta.down { color: var(--error); }
 .balance .brow { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: 0.6rem; }
 .balance .bval { font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
@@ -396,6 +408,9 @@ tr.del td { opacity: 0.5; }
    Step 3 (≥900px, tablet3 canvas): chart takes the wide rail (2fr) with
    balance beside it, three panels in one row, Recent in two columns. */
 .dgrid { display: block; }
+/* phone stack: the first card opens the stack — the shell padding already
+   gave the 0.9rem, the card's own 0.9 margin would double it */
+.dgrid > :first-child { margin-top: 0; }
 .chartwrap { min-width: 0; }
 .dgrid .notice { margin: 0 0 0.4rem; }
 /* panels become cards (tablet2/3 pattern): header inside the card,
@@ -413,20 +428,31 @@ tr.del td { opacity: 0.5; }
   .dgrid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    /* one rhythm in both axes — vertical = horizontal, the tablet3 gaps */
+    gap: 0.9rem;
     /* default stretch — panels in a row share one height, as in tablet2/3 */
   }
-  .dgrid .balance { margin: 0.9rem 0 0; }
-  .dgrid .chartcard { margin: 0.9rem 0 0; }
+  /* the gap owns the spacing now — card margins would double it */
+  .dgrid .balance,
+  .dgrid .chartcard,
+  .dgrid .panel { margin: 0; }
 }
 @media (min-width: 900px) {
-  .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem 1.5rem; }
-  .dgrid .chartcard { grid-column: 1 / 5; grid-row: 1; margin: 0.9rem 0 0; }
-  .dgrid .balance { grid-column: 5 / 7; grid-row: 1; margin: 0.9rem 0 0; }
+  .dgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.9rem; }
+  .dgrid .chartcard { grid-column: 1 / 5; grid-row: 1; }
+  .dgrid .balance { grid-column: 5 / 7; grid-row: 1; }
   .panel.pw { grid-column: 1 / 3; }
   .panel.pc { grid-column: 3 / 5; }
   .panel.pu { grid-column: 5 / 7; }
   .panel.pr { grid-column: 1 / 7; }
   .panel.pr .sec { padding: 0 0.4rem; }
   .panel.pr .ledger { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  /* the sibling selector cannot see grid columns — the first row of EACH
+     column must lose the top bar, or the right column wears one the left
+     does not. Rows are numbered in DOM order: odd = left, even = right. */
+  .panel.pr .ledger .tx + .tx { border-top: 0; }
+  .panel.pr .ledger .tx { border-bottom: 1px solid var(--border); }
+  .panel.pr .ledger .tx:nth-last-child(1),
+  .panel.pr .ledger .tx:nth-last-child(2) { border-bottom: 0; }
 }
 </style>

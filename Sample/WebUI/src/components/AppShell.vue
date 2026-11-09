@@ -11,13 +11,13 @@ import { useRouter } from 'vue-router'
 import {
   disconnect,
   errorMessage,
+  firstNameOf,
   initialOf,
   loadSession,
   savedAccounts,
   session,
   switchAccount,
 } from '../state/session'
-import { labelOfAccountType } from '../api/accountTypes'
 import { accentOf } from '../styles/themes'
 import { getThemePreview } from '../api/storage'
 import { isThemeName } from '../styles/themes'
@@ -88,7 +88,6 @@ function tintOf(acc: StoredAccount): string | undefined {
   return preview !== null && isThemeName(preview) ? accentOf(preview) : undefined
 }
 
-const accountTypeLabel = labelOfAccountType // template needs it exposed
 </script>
 
 <template>
@@ -103,11 +102,12 @@ const accountTypeLabel = labelOfAccountType // template needs it exposed
       <header class="top">
         <div class="left">
           <h1>My Personal Finances</h1>
-          <span class="who">{{ accountTypeLabel(session.state.value.accountType) }}</span>
+          <span class="who">{{ session.accountLabel.value }}</span>
         </div>
         <div class="avatarbox">
           <button class="avatar" :title="session.accountLabel.value" @click="toggleSheet">
-            {{ initialOf(session.accountLabel.value) }}
+            <span class="circ">{{ initialOf(session.accountLabel.value) }}</span>
+            <span class="bname">{{ firstNameOf(session.accountLabel.value) }}</span>
           </button>
           <transition name="fade">
             <div v-if="sheetOpen" class="sheet" role="menu" aria-label="Profiles on this server" @click.stop>
@@ -184,24 +184,33 @@ header.top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.9rem 1rem 0.7rem;
+  /* the tablet3 header sits INSIDE the canvas — the whole block (accent
+     line included) is inset 1.5rem, like the content */
+  margin: 0 1.5rem;
+  padding: 0.9rem 0 0.7rem;
   border-bottom: 2px solid var(--accent);
 }
 header.top .left h1 {
   margin: 0;
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   letter-spacing: 0.02em;
 }
 header.top .who { color: var(--muted); font-style: italic; font-size: 0.8rem; font-family: Georgia, serif; }
 .avatar {
+  display: flex; align-items: center; gap: 0.55rem;
+  background: none; border: 0; padding: 0;
+  cursor: pointer; flex: none;
+}
+.avatar .circ {
   width: 2.4rem; height: 2.4rem; border-radius: 50%;
   background: var(--accent-soft); color: var(--accent);
   display: grid; place-items: center;
   font-family: Georgia, serif; font-weight: 700; font-size: 1.1rem;
-  border: 1px solid var(--border); cursor: pointer; flex: none;
+  border: 1px solid var(--border);
 }
-.avatar:hover { border-color: var(--accent); }
+.avatar .bname { font-style: normal; font-size: 0.85rem; color: var(--fg); font-family: inherit; }
+.avatar:hover .circ { border-color: var(--accent); }
 
 /* global error area */
 .alert {
@@ -252,7 +261,12 @@ header.top .who { color: var(--muted); font-style: italic; font-size: 0.8rem; fo
 .acct.addnew .mini { color: var(--accent); }
 
 /* content */
-.content { flex: 1; padding: 0 1rem 5rem; width: 100%; box-sizing: border-box; }
+.content { flex: 1; padding: 0.9rem 1.5rem 5rem; width: 100%; box-sizing: border-box; }
+/* one rhythm under the header — the view's own top margins stop at the
+   first child, the shell's padding already opened the space */
+.content > * > :first-child { margin-top: 0; }
+/* the root itself too — a single-card view (Settings) opens at the pad */
+.content > :first-child { margin-top: 0; }
 
 /* bottom nav — spread to content width (demo5 pattern) */
 nav {

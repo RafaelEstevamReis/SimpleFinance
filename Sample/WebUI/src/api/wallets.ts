@@ -57,3 +57,24 @@ export function netWorthLabel(balances: WalletBalanceResponse[]): string {
   }
   return '—'
 }
+
+/// The Net-worth card's month comparison (tablet3 shape): how much the
+/// total moved inside the current month. The API has no historical balance,
+/// so the move is reconstructed — this month's effective flow (income +
+/// expense) subtracted from the live total. One currency only: the same
+/// rule as netWorthLabel; mixed currencies have no total to compare, so
+/// the line stays out (empty string).
+export function netWorthMonthDelta(
+  balances: WalletBalanceResponse[],
+  monthFlow: { income: number; expense: number },
+): string {
+  const totals = sumByCurrency(balances)
+  if (totals.size !== 1) return ''
+  const net = totals.values().next().value as number
+  const delta = monthFlow.income + monthFlow.expense
+  if (delta === 0) return ''
+  const sign = delta > 0 ? '▲' : '▼'
+  const pctSign = delta > 0 ? '+' : '−'
+  const pct = net !== 0 ? ` (${pctSign}${((Math.abs(delta) / Math.abs(net)) * 100).toFixed(1)}%)` : ''
+  return `${sign} ${formatMoney(delta)} this month${pct}`
+}
