@@ -54,10 +54,17 @@ the tools call the same library. What the tool catalogue will not tell you:
 - **The MCP surface is not a mirror of the endpoints.** It exposes the operations an agent performs,
   so several cuts this document tells you to compose by hand are a single tool, and totals are
   computed on the server instead of travelling row by row.
+- **Lists answer lines, not records.** A line is `id`, `date`, `text`, `value` (plus the wallet and
+  category it belongs to), and the row's state is a **prefix on the text**, the convention the desktop
+  client uses on its grids: `[Pd] ` paid, `[Rv] ` reversed, **nothing at all** for a bill still to pay —
+  so no prefix plus a past date means overdue — and `◀ `/`▶ ` for the leg leaving a wallet and the leg
+  entering one. The full record, with both dates, both values and the counterparty, is what
+  `get_transaction` answers, and it is an edit screen's concern.
 - **Reads are capped** and say so when they cut. The HTTP API has no pagination on purpose; a tool
   answer lands in a context window, so keep searches narrow and ask for totals when you want totals.
-- **The server keeps nothing between calls** (stateless by design), so anything you must remember
-  across sessions goes into a preference — one setting per name, never a JSON blob.
+- **The server keeps nothing between calls** (stateless by design) except a statement staged for its
+  commit, which expires on its own. Anything you must remember across sessions goes into a preference —
+  one setting per name, never a JSON blob.
 - Writes of one account are serialized, so parallel tool calls on the same person do not race.
 
 Account creation and the liveness check are HTTP only.
@@ -218,6 +225,12 @@ report; the money is still, only and always, the transactions.
 **First-time setup.** Wallets with the right `baseCurrency`; categories in pairs of intent, expense
 and income, including one pair for transfers; people only when the person cares about *who*.
 
+**Seeding a wallet that already has money.** There is no opening-balance field: a wallet starts at
+zero and its balance is the sum of its rows. So the first row *is* the opening balance — one paid
+transaction dated the day the records begin, on a category kept for exactly that ("Opening balance",
+income side, expense side when the wallet starts negative). Keep it on its own category: any other
+one would turn an opening position into income the year's report then adds up.
+
 **A bill to pay later, then settled.** Create it `Unpaid` with the real `dueDate` and `dueValue`; when
 it is paid, write the real `paymentDate` and the amount that actually left — which may differ. Mind
 that an update is a **full replacement**: read it, change what moved, send it all back. Fields the API
@@ -248,20 +261,34 @@ inconsistent state — a grid layout, a saved filter.
 
 ## Importing a statement
 
-The import **parses and answers; it stores nothing**. If you do not create the rows that come back,
-nothing happened. Importing twice, or posting the rows twice, duplicates everything.
+Over **REST** the import **parses and answers; it stores nothing**. If you do not create the rows that
+come back, nothing happened. Importing twice, or posting the rows twice, duplicates everything.
+
+Over **MCP it is one pipeline on the server**: `import_statement` parses the file, scans it against
+what the wallet already holds and keeps the batch in memory for 20 minutes under a `stagingId`;
+`commit_import` writes it, minus whatever `skipIndexes` you leave out. The file never travels twice,
+and nothing is staged as a real row — a draft written and undone would fill the change log with the
+import instead of with the money.
 
 - **Two default categories, picked by the sign the bank gave each row**, and each must sit on its own
   side of `isExpense`: a statement holds expenses *and* income, and one category for the whole file
   would flip half of it. `0`/`0` leaves rows uncategorised, which is the honest default when the
   person will classify them anyway — and then they *must* be classified, since a transaction with no
   category is refused.
-- **Dedupe is yours, and `externalIdentifier` is what it is for**: search the wallet over the
+- **The sign the bank gave the row is the sign that counts.** OFX signs `TRNAMT`, and the importer
+  trusts it; when a row declares `DEBIT` and carries a positive amount — some banks do — the row lands
+  on the income side and the import answers a **warning** instead of silently flipping it. Read
+  `warnings` before committing.
+- **Dedupe over REST is yours, and `externalIdentifier` is what it is for**: search the wallet over the
   statement's period, collect the ids already there, drop the imported rows that match. OFX carries
-  the bank's id; MT940 does not, so there the match is wallet + date + amount + description.
-- Rows arrive `Paid`, with the posted date on both dates and the posted amount on both values.
+  the bank's id; MT940 does not, so there the match is date + amount + description. Over MCP the scan
+  is run for you, and `find_duplicates` exposes it for rows that did not come from a file — scan with
+  **the dates you are going to save**, since the comparison window comes from the rows you pass.
+- Rows arrive `Paid`, with the posted date on both dates and the posted amount on both values. MT940
+  descriptions come from `:86:`, the text a human reads, not from the 16-character reference on `:61:`.
 - OFX and MT940 only. CSV is deliberately absent: every bank lays its columns out differently, so the
-  mapping belongs to whoever knows the file — parse it yourself and create the transactions.
+  mapping belongs to whoever knows the file — parse it yourself and create the transactions
+  (`save_transactions` writes a whole batch in one call).
 
 ## Running a finance app well
 

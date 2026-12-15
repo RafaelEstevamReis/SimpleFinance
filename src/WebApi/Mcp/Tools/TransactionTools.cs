@@ -51,8 +51,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "get_transaction", Title = "A single transaction", ReadOnly = true, OpenWorld = false)]
     [Description("One transaction by id, with both dates, both values and the effective pair.")]
-    public TransactionResponse GetTransaction(ClaimsPrincipal? user, long id)
-        => TransactionResponse.From(find(Read(user), id));
+    public TransactionLine GetTransaction(ClaimsPrincipal? user, long id)
+        => TransactionLine.From(find(Read(user), id));
 
     [McpServerTool(Name = "list_overdue", Title = "What is overdue", ReadOnly = true, OpenWorld = false)]
     [Description("""
@@ -129,7 +129,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         card's own wallet, dated when it happened, already paid — one row per installment, or use
         create_installments. Money between your own wallets is create_transfer. Nothing is deduplicated.
         """)]
-    public TransactionResponse SaveTransaction(ClaimsPrincipal? user,
+    public TransactionLine SaveTransaction(ClaimsPrincipal? user,
         [Description("0 creates a new transaction, an existing id replaces it")] long id,
         long walletId,
         [Description("Must not be 0; it forces the sign of the values")] long categoryId,
@@ -167,7 +167,37 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             var tx = id == 0 ? request.ToTable(0) : request.ApplyTo(notATransfer(find(manager, id)));
             manager.CreateUpdateTransaction(tx);
 
-            return TransactionResponse.From(tx);
+            return TransactionLine.From(tx);
+        });
+    }
+
+    [McpServerTool(Name = "save_transactions", Title = "Write many movements at once", Destructive = false, OpenWorld = false)]
+    [Description("""
+        Creates (id 0) or replaces many transactions in a single connection — a statement typed by
+        hand, a month of receipts, a split bill. Same rules as save_transaction, row by row: values
+        positive, the category forces the sign and must not be 0, and an existing id is a full
+        replacement. It is not transactional: rows are applied in order, so an invalid one is
+        refused and the ones before it stay written. Transfer legs are refused here as well.
+        """)]
+    public BulkUpdateResult SaveTransactions(ClaimsPrincipal? user, TransactionBulkRequest[] rows)
+    {
+        if (rows.Length == 0) throw new ArgumentException("'rows' must carry at least one transaction");
+
+        return Write(user, manager =>
+        {
+            var written = rows.Select(row => row.Id == 0
+                                          ? row.ToTable(0)
+                                          : row.ApplyTo(notATransfer(find(manager, row.Id))))
+                              .ToArray();
+
+            manager.CreateUpdateBulkTransaction(written);
+
+            return new BulkUpdateResult
+            {
+                Updated = written.Length,
+                Applied = "whole rows",
+                Rows = [.. written.Select(TransactionLine.From)],
+            };
         });
     }
 
@@ -177,7 +207,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         the fact), 'Today' moves the cash to now. 'paidValue' defaults to what was owed — send it only
         when a different amount moved.
         """)]
-    public TransactionResponse SettleTransaction(ClaimsPrincipal? user,
+    public TransactionLine SettleTransaction(ClaimsPrincipal? user,
         long id,
         SettlementDate when = SettlementDate.OnDueDate,
         [Description("Amount that actually moved, positive. Omit to settle at the agreed value")] decimal? paidValue = null)
@@ -192,7 +222,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
             manager.CreateUpdateTransaction(tx);
 
-            return TransactionResponse.From(tx);
+            return TransactionLine.From(tx);
         });
 
     [McpServerTool(Name = "reverse_transaction", Title = "Undo a movement", Destructive = false, OpenWorld = false)]
@@ -201,7 +231,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         stays in searches but counts in no balance. A row already reversed, or a transfer leg, is
         refused.
         """)]
-    public TransactionResponse ReverseTransaction(ClaimsPrincipal? user, long id)
+    public TransactionLine ReverseTransaction(ClaimsPrincipal? user, long id)
         => Write(user, manager =>
         {
             var tx = notATransfer(find(manager, id));
@@ -213,7 +243,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             tx.Status = Tables.Transac.PaymentStatus.Reversed;
             manager.CreateUpdateTransaction(tx);
 
-            return TransactionResponse.From(tx);
+            return TransactionLine.From(tx);
         });
 
     [McpServerTool(Name = "create_installments", Title = "Materialise a series of movements", Destructive = false, OpenWorld = false)]
@@ -284,7 +314,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
                 TotalValue = rows.Sum(o => o.DueValue),
                 InstallmentValue = rows[remainderIndex == 0 ? rows.Count - 1 : 0].DueValue,
                 Remainder = remainder,
-                Rows = [.. rows.Select(TransactionResponse.From)],
+                Rows = [.. rows.Select(TransactionLine.From)],
             };
         });
     }
@@ -361,7 +391,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
                     categoryId is null ? null : "categoryId",
                     settle ? "settled" : null,
                 }.Where(o => o is not null)),
-                Rows = [.. rows.Select(TransactionResponse.From)],
+                Rows = [.. rows.Select(TransactionLine.From)],
             };
         });
     }
@@ -468,7 +498,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         Note = rows.Length > maxRows
             ? $"{rows.Length} rows matched and only the first {maxRows} are here. Narrow the window or the ids, or call summarize_transactions for totals"
             : null,
-        Rows = [.. rows.Take(maxRows).Select(TransactionResponse.From)],
+        Rows = [.. rows.Take(maxRows).Select(TransactionLine.From)],
     };
 
     /// <summary>

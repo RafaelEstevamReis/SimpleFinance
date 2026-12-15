@@ -175,7 +175,7 @@ public class McpReportTests(McpTestHost host)
 
         // Six years apart, same bill wearing a different counter, and the row pivoted from is out
         Assert.Single(rows);
-        Assert.Equal("Rent (Mar/2026)", rows[0].GetProperty("description").GetString());
+        Assert.Equal("[Pd] Rent (Mar/2026)", rows[0].GetProperty("text").GetString());
 
         var sameCategory = await client.CallJsonAsync("find_similar", new { transactionId = source, by = "SameCategory" });
         Assert.Equal(2, sameCategory.GetProperty("matched").GetInt32());

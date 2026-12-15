@@ -34,7 +34,7 @@ public class McpWriteTests(McpTestHost host)
         })).GetProperty("id").GetInt64();
 
         var reversed = await client.CallJsonAsync("reverse_transaction", new { id });
-        Assert.Equal("Reversed", reversed.GetProperty("status").GetString());
+        Assert.StartsWith("[Rv] ", reversed.GetProperty("text").GetString());
 
         var balance = await client.CallJsonAsync("get_balances");
         Assert.Equal(0m, balance.EnumerateArray().Single(o => o.GetProperty("walletId").GetInt64() == walletId)
@@ -71,10 +71,10 @@ public class McpWriteTests(McpTestHost host)
             paid = true,
         });
 
-        var values = last.GetProperty("rows").EnumerateArray().Select(o => o.GetProperty("dueValue").GetDecimal()).ToArray();
+        var values = last.GetProperty("rows").EnumerateArray().Select(o => o.GetProperty("value").GetDecimal()).ToArray();
         Assert.Equal([-33.33m, -33.33m, -33.34m], values);
         Assert.Equal(-100m, last.GetProperty("totalValue").GetDecimal());
-        Assert.Equal("Fridge (1/3)", last.GetProperty("rows").EnumerateArray().First().GetProperty("description").GetString());
+        Assert.Equal("[Pd] Fridge (1/3)", last.GetProperty("rows").EnumerateArray().First().GetProperty("text").GetString());
 
         var first = await client.CallJsonAsync("create_installments", new
         {
@@ -88,7 +88,7 @@ public class McpWriteTests(McpTestHost host)
         });
 
         Assert.Equal([-33.34m, -33.33m, -33.33m],
-            first.GetProperty("rows").EnumerateArray().Select(o => o.GetProperty("dueValue").GetDecimal()).ToArray());
+            first.GetProperty("rows").EnumerateArray().Select(o => o.GetProperty("value").GetDecimal()).ToArray());
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public class McpWriteTests(McpTestHost host)
         });
 
         var rows = series.GetProperty("rows").EnumerateArray().ToArray();
-        Assert.All(rows, row => Assert.Equal("Paid", row.GetProperty("status").GetString()));
-        Assert.Equal(firstDue.AddMonths(2), rows[2].GetProperty("dueDate").GetDateTime().ToUniversalTime());
+        Assert.All(rows, row => Assert.StartsWith("[Pd] ", row.GetProperty("text").GetString()));
+        Assert.Equal(firstDue.AddMonths(2), rows[2].GetProperty("date").GetDateTime().ToUniversalTime());
 
         // Committed carries the whole contracted debt; nothing has cleared yet
         var committed = (await client.CallJsonAsync("get_balances")).EnumerateArray()
@@ -144,7 +144,7 @@ public class McpWriteTests(McpTestHost host)
         });
 
         var descriptions = brazilian.GetProperty("rows").EnumerateArray()
-                                    .Select(o => o.GetProperty("description").GetString())
+                                    .Select(o => o.GetProperty("text").GetString())
                                     .ToArray();
 
         Assert.Equal(["Conta de Energia (Fev/2026)", "Conta de Energia (Mar/2026)"], descriptions);
@@ -176,16 +176,16 @@ public class McpWriteTests(McpTestHost host)
         var rows = updated.GetProperty("rows").EnumerateArray().ToArray();
 
         Assert.Equal(2, updated.GetProperty("updated").GetInt32());
-        Assert.All(rows, row => Assert.Equal(-95m, row.GetProperty("dueValue").GetDecimal()));
-        Assert.Equal(new DateTime(2026, 1, 31, 0, 0, 0, DateTimeKind.Utc), rows[0].GetProperty("dueDate").GetDateTime().ToUniversalTime());
+        Assert.All(rows, row => Assert.Equal(-95m, row.GetProperty("value").GetDecimal()));
+        Assert.Equal(new DateTime(2026, 1, 31, 0, 0, 0, DateTimeKind.Utc), rows[0].GetProperty("date").GetDateTime().ToUniversalTime());
         // February has no 31st: the due day lands on the last day the month has
-        Assert.Equal(new DateTime(2026, 2, 28, 0, 0, 0, DateTimeKind.Utc), rows[1].GetProperty("dueDate").GetDateTime().ToUniversalTime());
+        Assert.Equal(new DateTime(2026, 2, 28, 0, 0, 0, DateTimeKind.Utc), rows[1].GetProperty("date").GetDateTime().ToUniversalTime());
 
         var settled = await client.CallJsonAsync("bulk_update_transactions", new { ids, settle = true });
         Assert.All(settled.GetProperty("rows").EnumerateArray(), row =>
         {
-            Assert.Equal("Paid", row.GetProperty("status").GetString());
-            Assert.Equal(-95m, row.GetProperty("paidValue").GetDecimal());
+            Assert.StartsWith("[Pd] ", row.GetProperty("text").GetString());
+            Assert.Equal(-95m, row.GetProperty("value").GetDecimal());
         });
     }
 

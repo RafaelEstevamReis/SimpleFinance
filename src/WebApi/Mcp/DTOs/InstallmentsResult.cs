@@ -28,5 +28,5 @@ public record InstallmentsResult
     /// <summary>
     /// The rows themselves, in date order, with the series label already on their descriptions
     /// </summary>
-    public TransactionResponse[] Rows { get; set; } = [];
+    public TransactionLine[] Rows { get; set; } = [];
 }

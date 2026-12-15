@@ -101,9 +101,8 @@ long enough that a ninth region in it was the worse of the two evils.
 6. `Changed` always set to `UtcNow`; `Created` preserved from the original row on update.
 7. `Category.IsExpense` cannot change after creation (`CreateUpdateCategory` throws).
 8. `Description` must not be `NullOrEmpty` — this reaches transfers too, since `CreateWalletTransfer`
-   writes both legs through this function. `TransactionImporter.FromOFX` already falls back to `"[?]"`,
-   but `FromMT940` passes `ReferenceForOwner` straight through, so a statement without that field
-   throws on save rather than on parse.
+   writes both legs through this function. Both importers fall back to `"[?]"`, so a statement never
+   throws on save for want of a description.
 9. `InvoiceId` must resolve when non-zero — same shape as `CounterpartyId`, so the bridge to a document
    cannot point at an `Invoice` that does not exist.
 
@@ -241,7 +240,9 @@ as the bridge. It has **no wallet and no category** — those belong to the tran
 ### Importers (`Importers/`)
 
 `TransactionImporter` is the only entry point that produces `Transac`: `FromOFX` (path or `OfxFile`),
-`FromMT940` (`"D"` ⇒ negative), `FromCSV(path, Func<string[], Transac>, delimiter)`.
+`FromMT940` (`"D"` ⇒ negative), `FromCSV(path, Func<string[], Transac>, delimiter)`. The MT940
+description is the `:86:` block — the text a human reads — and only falls back to the 16-character
+`ReferenceForOwner` of `:61:`, which is a truncated fragment, when the statement carries no `:86:`.
 `FromOFX` and `FromMT940` take **two** default categories, `(walletId, defaultIncomeCategoryId,
 defaultExpenseCategoryId)`, and pick between them by the sign the bank gave the row. A statement runs
 both ways, and `createUpdateTransaction` forces the sign from the category, so one category for the
@@ -332,6 +333,12 @@ Everything it writes lives under the application folder, composed by `AppPaths`:
     exposes the operations an agent performs rather than the CRUD it would have to compose, and the
     reporting cuts are computed on the server: a year of rows must never travel to be added up.
     Reads are capped and say when they cut, because the answer lands in a context window.
+  - **Lists answer `TransactionLine`, not `TransactionResponse`.** Id, effective date, text, effective
+    value, wallet and category — with the row's state as a **prefix on the text** (`[Pd] ` paid,
+    `[Rv] ` reversed, nothing at all for unpaid, `◀ `/`▶ ` for the legs of a transfer), the convention
+    `frmTransactionBook` already uses on its grid. Four fields instead of a dozen, and writes echo the
+    same line. `get_transaction` still answers the whole record, because an edit screen needs both
+    dates and both values and a list does not.
   - **`AccountToolsBase`** is the MCP counterpart of `AccountControllerBase`: the SDK hands the
     authenticated `ClaimsPrincipal` to the tool and resolving its Key is what creates that account's
     `Manager`. Writes go through `AccountWriteLock`, one gate per account — the `Manager` is
@@ -353,6 +360,12 @@ Everything it writes lives under the application folder, composed by `AppPaths`:
   field; it is the same credential, not a second one. OAuth 2.1 with resource metadata, which the MCP
   spec expects of a public server, is deliberately not implemented: an account here *is* a GUID, with
   no login to delegate.
+- **`Mcp/StagingCache`** keeps a statement that was read and scanned while the caller decides what to
+  keep, in `IMemoryCache`, per account, for 20 minutes. It is the only thing the server remembers
+  between calls, and it exists twice over: a statement that travels out to an agent and back in again
+  is the most expensive thing this service can do, and staging drafts as real rows would fill the
+  change log with the import process instead of with the money. `import_statement` reads, scans and
+  stages; `commit_import` writes what is left after `skipIndexes`.
 - **`Importing/StatementImport`** holds what the upload controller and the MCP tool must agree on:
   the size cap, the UTF-8/Latin1 decoding and the two-default-categories rule. Those rules exist because
   neither caller reaches the `Manager`, so duplicating them would let one side drift.

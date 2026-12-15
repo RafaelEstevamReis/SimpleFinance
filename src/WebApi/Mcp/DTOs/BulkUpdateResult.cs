@@ -18,5 +18,5 @@ public record BulkUpdateResult
     /// <summary>
     /// The rows as they were persisted, with the signs the categories forced
     /// </summary>
-    public TransactionResponse[] Rows { get; set; } = [];
+    public TransactionLine[] Rows { get; set; } = [];
 }

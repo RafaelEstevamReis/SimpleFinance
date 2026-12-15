@@ -22,5 +22,5 @@ public record TransactionSearchResult
     /// <summary>
     /// The rows that were kept, at most the cap, in the order the search asked for
     /// </summary>
-    public TransactionResponse[] Rows { get; set; } = [];
+    public TransactionLine[] Rows { get; set; } = [];
 }

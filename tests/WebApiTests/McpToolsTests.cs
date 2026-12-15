@@ -121,8 +121,8 @@ public class McpToolsTests(McpTestHost host)
             dueValue = 1000m,
         });
 
-        Assert.Equal(-150m, expense.GetProperty("dueValue").GetDecimal());
-        Assert.Equal(1000m, income.GetProperty("dueValue").GetDecimal());
+        Assert.Equal(-150m, expense.GetProperty("value").GetDecimal());
+        Assert.Equal(1000m, income.GetProperty("value").GetDecimal());
     }
 
     [Fact]
@@ -147,9 +147,9 @@ public class McpToolsTests(McpTestHost host)
             when = "OnDueDate",
         });
 
-        Assert.Equal("Paid", settled.GetProperty("status").GetString());
-        Assert.Equal(past, settled.GetProperty("paymentDate").GetDateTime().ToUniversalTime());
-        Assert.Equal(-800m, settled.GetProperty("paidValue").GetDecimal());
+        Assert.Equal("[Pd] Rent", settled.GetProperty("text").GetString());
+        Assert.Equal(past, settled.GetProperty("date").GetDateTime().ToUniversalTime());
+        Assert.Equal(-800m, settled.GetProperty("value").GetDecimal());
     }
 
     [Fact]
@@ -175,8 +175,8 @@ public class McpToolsTests(McpTestHost host)
             paidValue = 95m,
         });
 
-        Assert.True(settled.GetProperty("paymentDate").GetDateTime().ToUniversalTime() > past);
-        Assert.Equal(-95m, settled.GetProperty("paidValue").GetDecimal());
+        Assert.True(settled.GetProperty("date").GetDateTime().ToUniversalTime() > past);
+        Assert.Equal(-95m, settled.GetProperty("value").GetDecimal());
     }
 
     [Fact]
@@ -286,7 +286,8 @@ public class McpToolsTests(McpTestHost host)
         var rows = overdue.GetProperty("rows").EnumerateArray().ToArray();
 
         Assert.Single(rows);
-        Assert.Equal("Late bill", rows[0].GetProperty("description").GetString());
+        // No prefix at all is what an unpaid row looks like: the date is what makes it overdue
+        Assert.Equal("Late bill", rows[0].GetProperty("text").GetString());
 
         // The projection ignores exactly those rows: only the paid one is in the balance
         var projected = await client.CallJsonAsync("get_balances", new { atDate = DateTime.UtcNow.AddDays(30) });

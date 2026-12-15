@@ -52,6 +52,13 @@ internal static class McpInstructions
         An invoice records no money. Create the transactions too and link them with 'invoiceId',
         or the person's balance does not change.
 
+        Lists answer lines, not records: 'date', 'text', 'value'. The state is a prefix on the
+        text — '[Pd] ' paid, '[Rv] ' reversed, nothing at all for a bill still to pay, and '◀ '/'▶ '
+        for the two legs of a transfer. get_transaction has the full record when you need it.
+
+        A statement is read on the server: import_statement parses it, scans it for duplicates and
+        keeps the batch for 20 minutes; commit_import writes it. Never send the same file twice.
+
         Read 'finance://guide' before planning anything non-trivial; it carries the reporting
         recipes and the traps this summary only names.
         """;

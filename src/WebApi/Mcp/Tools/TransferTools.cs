@@ -13,7 +13,7 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
         a card invoice is exactly that, and a categorised leg counts the expense twice. Otherwise the
         source category must be an expense and the destination must not. 'value' is positive.
         """)]
-    public TransferResponse CreateTransfer(ClaimsPrincipal? user,
+    public TransferPairResult CreateTransfer(ClaimsPrincipal? user,
         long sourceWalletId,
         long destinationWalletId,
         string description,
@@ -43,7 +43,7 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
 
     [McpServerTool(Name = "get_transfer", Title = "Both legs of a transfer", ReadOnly = true, OpenWorld = false)]
     [Description("The pair a transfer is made of, found by the id of either leg.")]
-    public TransferResponse GetTransfer(ClaimsPrincipal? user, long id) => pairOf(Read(user), id);
+    public TransferPairResult GetTransfer(ClaimsPrincipal? user, long id) => pairOf(Read(user), id);
 
     [McpServerTool(Name = "update_transfer", Title = "Edit both legs of a transfer", Destructive = false, OpenWorld = false)]
     [Description("""
@@ -51,7 +51,7 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
         save_transaction refuses a leg, because writing one side alone leaves the pair disagreeing.
         Values positive; each leg keeps its sign.
         """)]
-    public TransferResponse UpdateTransfer(ClaimsPrincipal? user,
+    public TransferPairResult UpdateTransfer(ClaimsPrincipal? user,
         [Description("Id of either leg")] long id,
         decimal dueValue,
         decimal paidValue,
@@ -71,14 +71,14 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
     /// <summary>
     /// Both legs of the transfer one leg belongs to, source first
     /// </summary>
-    private static TransferResponse pairOf(Manager manager, long oneLegId)
+    private static TransferPairResult pairOf(Manager manager, long oneLegId)
     {
         var (source, destination) = manager.GetTransferPair(transferLeg(manager, oneLegId));
 
-        return new TransferResponse
+        return new TransferPairResult
         {
-            Source = TransactionResponse.From(source),
-            Destination = TransactionResponse.From(destination),
+            Source = TransactionLine.From(source),
+            Destination = TransactionLine.From(destination),
         };
     }
 

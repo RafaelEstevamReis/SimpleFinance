@@ -17,7 +17,7 @@ public record InvoiceDetailResult
     /// <summary>
     /// Transactions linked to this document. They are the only number here that is money
     /// </summary>
-    public TransactionResponse[] Transactions { get; set; } = [];
+    public TransactionLine[] Transactions { get; set; } = [];
     /// <summary>
     /// Sum of the lines, computed here for convenience. The document's TotalValue is typed
     /// by whoever created it and is never reconciled against this

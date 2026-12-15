@@ -42,7 +42,7 @@ public record CardInvoiceResult
     /// <summary>
     /// The rows themselves, newest first, cut when the window holds too many
     /// </summary>
-    public TransactionResponse[] Rows { get; set; } = [];
+    public TransactionLine[] Rows { get; set; } = [];
     /// <summary>
     /// What to do about a cut list, null when nothing was left out
     /// </summary>

@@ -39,5 +39,5 @@ public record DuplicateScanResult
     /// <summary>
     /// One verdict per scanned row, in the order they were sent
     /// </summary>
-    public DuplicateScanRow[] Rows { get; set; } = [];
+    public ImportedRow[] Rows { get; set; } = [];
 }

@@ -36,7 +36,7 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
         {
             Invoice = InvoiceResponse.From(invoice),
             Items = [.. items.Select(InvoiceItemResponse.From)],
-            Transactions = [.. transactions.Select(TransactionResponse.From)],
+            Transactions = [.. transactions.Select(TransactionLine.From)],
             ItemsTotal = items.Sum(o => o.TotalValue),
             TransactionsTotal = transactions.Sum(o => o.EffectiveValue),
         };
@@ -100,9 +100,10 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
     [McpServerTool(Name = "save_invoice_items", Title = "Add or replace lines of a document", Destructive = false, OpenWorld = false)]
     [Description("""
         Writes lines in bulk (id 0 creates, an existing id replaces). Never send a line total: it is
-        computed as quantity * unitValue - discount and signed by the document. 'unitValue' must not be
-        zero, a discount past the line is refused, and quantity 0 means a line removed. Applied in
-        order.
+        computed as quantity * unitValue - discount and signed by the document. Send 'unitValue'
+        positive — it comes back carrying the document's sign, so a line of a payable reads -45 x 10.
+        It must not be zero, a discount past the line is refused, and quantity 0 means a line removed.
+        Applied in order.
         """)]
     public InvoiceItemResponse[] SaveInvoiceItems(ClaimsPrincipal? user, long invoiceId, InvoiceItemBulkRequest[] items)
         => Write(user, manager =>

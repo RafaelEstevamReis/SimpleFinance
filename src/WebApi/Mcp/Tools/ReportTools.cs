@@ -39,9 +39,9 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         var committed = manager.GetWalletsBalance().ToDictionary(o => o.WalletId, o => o.Balance);
         var projected = manager.GetWalletsBalance(until).ToDictionary(o => o.WalletId, o => o.Balance);
 
-        var unpaid = manager.GetTransactions(Manager.SearchTransactionsDate.DueDate, beginning, until)
-                            .Where(o => o.Status == Tables.Transac.PaymentStatus.Unpaid)
-                            .ToArray();
+        var unpaid = netPairs(manager.GetTransactions(Manager.SearchTransactionsDate.DueDate, beginning, until)
+                                     .Where(o => o.Status == Tables.Transac.PaymentStatus.Unpaid)
+                                     .ToArray());
 
         return new OverviewResult
         {
@@ -93,7 +93,7 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
             lines.Add(new StatementRow
             {
-                Transaction = TransactionResponse.From(row),
+                Transaction = TransactionLine.From(row),
                 RunningBalance = running,
                 Counted = counted,
             });
@@ -215,11 +215,27 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
             Total = total,
             TransferValue = Math.Abs(total),
             Count = rows.Length,
-            Rows = [.. rows.Take(maxRows).Select(TransactionResponse.From)],
+            Rows = [.. rows.Take(maxRows).Select(TransactionLine.From)],
             Note = rows.Length > maxRows
                 ? $"{rows.Length} rows are in the window and only the first {maxRows} are listed; the totals cover all of them"
                 : null,
         };
+    }
+
+    /// <summary>
+    /// A card invoice waiting to be paid is a transfer, and a transfer is two rows: the money owed
+    /// and the money arriving. Both are pending, both are real, and a per-wallet reading needs both —
+    /// but a pile summed across wallets would net them to zero and announce two bills totalling
+    /// nothing. So when a pile holds both legs of the same transfer, the inbound one is dropped and
+    /// what is left is what will actually be paid. A leg whose other half is outside the pile stays
+    /// </summary>
+    private static Tables.Transac[] netPairs(Tables.Transac[] rows)
+    {
+        var ids = rows.Select(o => o.Id).ToHashSet();
+
+        return [.. rows.Where(o => o.Type != Tables.Transac.TransactionType.WalletTransfer
+                                || o.DueValue < 0
+                                || !ids.Contains(o.TypeOtherId))];
     }
 
     /// <summary>
