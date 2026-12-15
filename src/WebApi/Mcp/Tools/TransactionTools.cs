@@ -206,6 +206,46 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             return TransactionResponse.From(tx);
         });
 
+    [McpServerTool(Name = "find_similar", Title = "And the others like this one?", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        Everything like one row, with the date window deliberately dropped: a range is how you
+        browse, and the moment the person asks "and the others?" the range is what stands in the
+        way — they want the history of the thing, not of the month. 'SameBill' is the same category
+        and the same description once the series label is stripped, so 'Rent (3/12)' and
+        'Rent (Mar/2026)' are the same bill and a trend is visible; 'SameCategory' is everything on
+        that category; 'SameCounterparty' is what one person or company has cost, across categories
+        and wallets. The row you pivoted from is not in the answer. Add 'walletId' to narrow a
+        pivot to one account.
+        """)]
+    public TransactionSearchResult FindSimilar(ClaimsPrincipal? user,
+        [Description("The transaction to pivot off")] long transactionId,
+        SimilarBy by = SimilarBy.SameBill,
+        [Description("Omit for every wallet")] long? walletId = null)
+    {
+        var manager = Read(user);
+        var source = find(manager, transactionId);
+
+        if (by == SimilarBy.SameCounterparty && source.CounterpartyId == 0)
+        {
+            throw new InvalidOperationException($"Transaction {transactionId} has no counterparty to pivot on");
+        }
+
+        var categoryId = by == SimilarBy.SameCounterparty ? (long?)null : source.CategoryId;
+        var counterpartyId = by == SimilarBy.SameCounterparty ? source.CounterpartyId : (long?)null;
+
+        // No window: the whole history of the thing, which is the entire point of this pivot
+        var rows = manager.GetTransactionsBy(walletId, categoryId, counterpartyId,
+                                             Manager.SearchTransactionsDate.EffectiveDate,
+                                             new DateTime(1900, 1, 1),
+                                             DateTime.UtcNow.AddYears(50))
+                          .Where(o => o.Id != source.Id)
+                          .Where(o => by != SimilarBy.SameBill || SeriesLabel.SameSeries(o.Description, source.Description))
+                          .OrderByDescending(o => o.EffectiveDate)
+                          .ThenByDescending(o => o.Id);
+
+        return resultOf([.. rows]);
+    }
+
     /// <summary>
     /// The row, or the refusal the caller gets when the id points at nothing
     /// </summary>

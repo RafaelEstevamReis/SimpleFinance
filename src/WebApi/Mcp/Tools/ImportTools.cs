@@ -60,6 +60,111 @@ public class ImportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         };
     }
 
+    [McpServerTool(Name = "find_duplicates", Title = "Which parsed rows are already in", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        Sorts the rows of a parsed statement into three piles before anything is written: new, already
+        stored, and repeated inside the batch itself (two statements with overlapping ranges carry the
+        same movement twice). Nothing in this service deduplicates, and posting a row twice creates
+        two expenses that no report will ever tell apart — so run this between parse_statement and
+        save_transaction, and create only the rows that came back 'New'. The match is the bank's own
+        'externalIdentifier' when the format carries one, which is exact; otherwise a fingerprint of
+        date, value and description, which is a guess and will flag a genuinely repeated purchase —
+        read the matched transaction before dropping a row on that basis alone.
+        """)]
+    public DuplicateScanResult FindDuplicates(ClaimsPrincipal? user,
+        [Description("Wallet the rows would be created on")] long walletId,
+        [Description("The rows parse_statement answered with")] TransactionRequest[] rows)
+    {
+        var manager = Read(user);
+        if (manager.GetWallets().All(o => o.Id != walletId)) throw new InvalidOperationException($"Invalid Wallet Id: {walletId}");
+
+        var dates = rows.Select(dateOf).ToArray();
+        // Widened: a bank can post a movement a day or two after the date it carries
+        var from = (dates.Length == 0 ? DateTime.UtcNow : dates.Min()).Date.AddDays(-marginDays);
+        var to = (dates.Length == 0 ? DateTime.UtcNow : dates.Max()).Date.AddDays(marginDays + 1).AddTicks(-1);
+
+        var stored = manager.GetTransactionsBy(walletId, null, null, Manager.SearchTransactionsDate.EffectiveDate, from, to).ToArray();
+        var storedByIdentifier = stored.Where(o => !string.IsNullOrWhiteSpace(o.ExternalIdentifier))
+                                       .GroupBy(o => o.ExternalIdentifier!, StringComparer.OrdinalIgnoreCase)
+                                       .ToDictionary(o => o.Key, o => o.First().Id, StringComparer.OrdinalIgnoreCase);
+        var storedByFingerprint = stored.GroupBy(o => fingerprintOf(o.EffectiveDate, o.EffectiveValue, o.Description))
+                                        .ToDictionary(o => o.Key, o => o.First().Id);
+
+        var seenIdentifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenFingerprints = new HashSet<string>();
+        var verdicts = new List<DuplicateScanRow>(rows.Length);
+
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var row = rows[index];
+            var date = dateOf(row);
+            var value = row.Status == Tables.Transac.PaymentStatus.Paid ? row.PaidValue : row.DueValue;
+            var identifier = string.IsNullOrWhiteSpace(row.ExternalIdentifier) ? null : row.ExternalIdentifier!.Trim();
+            var fingerprint = fingerprintOf(date, value, row.Description);
+
+            var verdict = new DuplicateScanRow
+            {
+                Index = index,
+                Description = row.Description,
+                Date = date,
+                Value = value,
+                ExternalIdentifier = identifier,
+                Verdict = DuplicateVerdict.New,
+            };
+
+            if (identifier is not null && storedByIdentifier.TryGetValue(identifier, out var byIdentifier))
+            {
+                verdict.Verdict = DuplicateVerdict.Stored;
+                verdict.MatchedTransactionId = byIdentifier;
+                verdict.MatchedBy = "externalIdentifier";
+            }
+            else if (storedByFingerprint.TryGetValue(fingerprint, out var byFingerprint))
+            {
+                verdict.Verdict = DuplicateVerdict.Stored;
+                verdict.MatchedTransactionId = byFingerprint;
+                verdict.MatchedBy = "fingerprint";
+            }
+            else if ((identifier is not null && !seenIdentifiers.Add(identifier)) | !seenFingerprints.Add(fingerprint))
+            {
+                verdict.Verdict = DuplicateVerdict.RepeatedInBatch;
+                verdict.MatchedBy = identifier is not null ? "externalIdentifier" : "fingerprint";
+            }
+
+            verdicts.Add(verdict);
+        }
+
+        return new DuplicateScanResult
+        {
+            WalletId = walletId,
+            Checked = rows.Length,
+            NewCount = verdicts.Count(o => o.Verdict == DuplicateVerdict.New),
+            StoredCount = verdicts.Count(o => o.Verdict == DuplicateVerdict.Stored),
+            RepeatedInBatchCount = verdicts.Count(o => o.Verdict == DuplicateVerdict.RepeatedInBatch),
+            ComparedFrom = from,
+            ComparedTo = to,
+            Rows = [.. verdicts],
+        };
+    }
+
+    /// <summary>
+    /// How far around the batch stored movements are looked for
+    /// </summary>
+    private const int marginDays = 3;
+
+    /// <summary>
+    /// The date a parsed row would land on: an imported row is paid, so both of its dates are the
+    /// posted one
+    /// </summary>
+    private static DateTime dateOf(TransactionRequest row)
+        => row.Status == Tables.Transac.PaymentStatus.Paid ? row.PaymentDate : row.DueDate;
+
+    /// <summary>
+    /// The second layer of the match, for formats that carry no id of their own: the same day, the
+    /// same amount and the same description are the same movement
+    /// </summary>
+    private static string fingerprintOf(DateTime date, decimal value, string? description)
+        => $"{date:yyyyMMdd}|{value:0.##}|{SeriesLabel.Strip(description).ToUpperInvariant()}";
+
     /// <summary>
     /// Rows of an OFX statement, bank or card, in the XML form and in the older SGML one
     /// </summary>
