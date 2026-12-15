@@ -1,4 +1,4 @@
-﻿# AGENTS.md — Simple.Finance WebApi
+# AGENTS.md — Simple.Finance WebApi
 
 Guidance for AI agents **using this API** to run someone's personal finances on their behalf.
 For how the service is built, see the repository root `AGENTS.md`.
@@ -58,8 +58,10 @@ the tools call the same library. What the tool catalogue will not tell you:
   category it belongs to), and the row's state is a **prefix on the text**, the convention the desktop
   client uses on its grids: `[Pd] ` paid, `[Rv] ` reversed, **nothing at all** for a bill still to pay —
   so no prefix plus a past date means overdue — and `◀ `/`▶ ` for the leg leaving a wallet and the leg
-  entering one. The full record, with both dates, both values and the counterparty, is what
-  `get_transaction` answers, and it is an edit screen's concern.
+  entering one. `dueDate` shows up only when it is **not** the date above — a bill paid late, an
+  installment charged before its due day — so a write that moved only the due date still shows its
+  work. The full record, with both dates, both values and the counterparty, is what `get_transaction`
+  answers, and it is an edit screen's concern.
 - **Reads are capped** and say so when they cut. The HTTP API has no pagination on purpose; a tool
   answer lands in a context window, so keep searches narrow and ask for totals when you want totals.
 - **The server keeps nothing between calls** (stateless by design) except a statement staged for its
@@ -270,6 +272,20 @@ what the wallet already holds and keeps the batch in memory for 20 minutes under
 and nothing is staged as a real row — a draft written and undone would fill the change log with the
 import instead of with the money.
 
+**If you can reach the file with a shell, do not base64 it into a tool call.** Upload it and commit the
+handle, and the statement never enters your context at all:
+
+```
+curl -H "X-Api-Key: <key>" -F File=@extrato.ofx -F WalletId=1 \
+     -F DefaultIncomeCategoryId=3 -F DefaultExpenseCategoryId=4 \
+     http://host:8091/api/import/ofx/staged
+→ {"stagingId":"5b7c886fdf26","parsed":42,"new":39,"stored":3,"warnings":[...],"rows":null}
+→ commit_import(stagingId, skipIndexes)
+```
+
+`?includeRows=true` adds the parsed lines when you need to look at them before committing; without it
+you get the counts and the warnings, which is what decides the commit.
+
 - **Two default categories, picked by the sign the bank gave each row**, and each must sit on its own
   side of `isExpense`: a statement holds expenses *and* income, and one category for the whole file
   would flip half of it. `0`/`0` leaves rows uncategorised, which is the honest default when the
@@ -285,7 +301,8 @@ import instead of with the money.
   is run for you, and `find_duplicates` exposes it for rows that did not come from a file — scan with
   **the dates you are going to save**, since the comparison window comes from the rows you pass.
 - Rows arrive `Paid`, with the posted date on both dates and the posted amount on both values. MT940
-  descriptions come from `:86:`, the text a human reads, not from the 16-character reference on `:61:`.
+  descriptions come from `:86:`, the text a human reads, not from the 16-character reference on `:61:`;
+  the OFX description is the payee alone, since the bank's id travels in `externalIdentifier`.
 - OFX and MT940 only. CSV is deliberately absent: every bank lays its columns out differently, so the
   mapping belongs to whoever knows the file — parse it yourself and create the transactions
   (`save_transactions` writes a whole batch in one call).

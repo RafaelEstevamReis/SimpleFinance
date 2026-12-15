@@ -1,4 +1,4 @@
-﻿AppPaths.EnsureFolders();
+AppPaths.EnsureFolders();
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
@@ -18,6 +18,7 @@ try
     builder.Services.AddSingleton<ManagementDb>();
     builder.Services.AddMemoryCache();
     builder.Services.AddSingleton<ManagerCache>();
+    builder.Services.AddSingleton<StagingCache>();
 
     builder.Services.AddAuthentication(ApiKeyDefaults.Scheme)
                     .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyDefaults.Scheme, null);

@@ -1,9 +1,13 @@
 namespace Simple.Finance.WebApi.Tests;
 
 using ModelContextProtocol.Client;
+using Simple.Finance.WebApi.Auth;
 using System;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -51,6 +55,8 @@ public class McpImportTests(McpTestHost host)
         var committed = await client.CallJsonAsync("commit_import", new { stagingId, skipIndexes = new[] { 2 } });
 
         Assert.Equal(2, committed.GetProperty("saved").GetInt32());
+        Assert.Equal(1, committed.GetProperty("skipped").GetInt32());
+        Assert.Equal("Skipped", committed.GetProperty("rows").EnumerateArray().ElementAt(2).GetProperty("verdict").GetString());
         Assert.All(committed.GetProperty("rows").EnumerateArray().Where(o => o.GetProperty("verdict").GetString() == "New"),
                    row => Assert.True(row.GetProperty("transactionId").GetInt64() > 0));
 
@@ -234,6 +240,102 @@ public class McpImportTests(McpTestHost host)
         // paid stays, next to the ordinary bill
         Assert.Equal(2, upcoming.GetProperty("count").GetInt32());
         Assert.Equal(-1731.42m, total.GetProperty("total").GetDecimal());
+    }
+
+    [Fact]
+    public async Task A_row_typed_positive_is_recognised_as_one_the_wallet_already_holds()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+        var posted = new DateTime(2026, 9, 14, 0, 0, 0, DateTimeKind.Utc);
+
+        await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Mercado da semana",
+            dueDate = posted,
+            paymentDate = posted,
+            dueValue = 388.45m,
+            paidValue = 388.45m,
+            status = "Paid",
+        });
+
+        // Values are sent positive and the category decides the sign, here as everywhere else: a
+        // scan over what was sent would compare +388.45 against the stored -388.45 and miss it
+        var scan = await client.CallJsonAsync("find_duplicates", new
+        {
+            walletId,
+            rows = new[]
+            {
+                new
+                {
+                    walletId,
+                    categoryId = expenseId,
+                    description = "Mercado da semana",
+                    dueDate = posted,
+                    paymentDate = posted,
+                    dueValue = 388.45m,
+                    paidValue = 388.45m,
+                    status = "Paid",
+                },
+            },
+        });
+
+        var row = scan.GetProperty("rows").EnumerateArray().Single();
+
+        Assert.Equal("Stored", row.GetProperty("verdict").GetString());
+        Assert.Equal("fingerprint", row.GetProperty("matchedBy").GetString());
+        Assert.Equal(1, scan.GetProperty("storedCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_statement_uploaded_over_http_is_committed_by_its_handle()
+    {
+        var account = host.NewAccount();
+        await using var client = await host.ConnectAsync(account);
+        var (walletId, expenseId, incomeId) = await setupAsync(client);
+
+        using var http = host.Http();
+        http.DefaultRequestHeaders.Add(ApiKeyDefaults.HeaderName, account.ToString("D"));
+
+        using var form = new MultipartFormDataContent
+        {
+            { new ByteArrayContent(Encoding.UTF8.GetBytes(ofx)), "File", "statement.ofx" },
+            { new StringContent(walletId.ToString()), "WalletId" },
+            { new StringContent(incomeId.ToString()), "DefaultIncomeCategoryId" },
+            { new StringContent(expenseId.ToString()), "DefaultExpenseCategoryId" },
+        };
+
+        var response = await http.PostAsync("/api/import/ofx/staged", form, TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {body}");
+
+        var staged = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(3, staged.GetProperty("parsed").GetInt32());
+        Assert.Equal(3, staged.GetProperty("new").GetInt32());
+
+        // The bytes never passed through a tool call, and the rows stay on the server until asked
+        Assert.Equal(JsonValueKind.Null, staged.GetProperty("rows").ValueKind);
+        Assert.Single(staged.GetProperty("warnings").EnumerateArray());
+
+        var committed = await client.CallJsonAsync("commit_import", new
+        {
+            stagingId = staged.GetProperty("stagingId").GetString(),
+        });
+
+        Assert.Equal(3, committed.GetProperty("saved").GetInt32());
+
+        var stored = await client.CallJsonAsync("search_transactions", new
+        {
+            dateType = "EffectiveDate",
+            start = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc),
+            end = new DateTime(2026, 5, 31, 0, 0, 0, DateTimeKind.Utc),
+        });
+
+        Assert.Equal(3, stored.GetProperty("matched").GetInt32());
     }
 
     private static string base64Of(string content) => Convert.ToBase64String(Encoding.UTF8.GetBytes(content));

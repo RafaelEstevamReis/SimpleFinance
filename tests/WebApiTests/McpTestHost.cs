@@ -12,12 +12,16 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Simple.Finance.WebApi.AccountManagement;
 using Simple.Finance.WebApi.Auth;
+using Simple.Finance.WebApi.DataConverters;
+using Simple.Finance.WebApi.Filters;
+using Simple.Finance.WebApi.Importing;
 using Simple.Finance.WebApi.Mcp;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -43,10 +47,24 @@ public sealed class McpTestHost : IAsyncDisposable
         builder.Services.AddSingleton<ManagementDb>();
         builder.Services.AddMemoryCache();
         builder.Services.AddSingleton<ManagerCache>();
+        builder.Services.AddSingleton<StagingCache>();
 
         builder.Services.AddAuthentication(ApiKeyDefaults.Scheme)
                         .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyDefaults.Scheme, null);
         builder.Services.AddAuthorization(cfg => cfg.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+        // The controllers are here because the import door is one of them: the file goes up as an
+        // upload and the MCP tool commits the handle, so the suite has to drive both halves
+        builder.Services.AddControllers(cfg => cfg.Filters.Add<DomainExceptionFilter>())
+                        // The entry assembly here is the test one, so the controllers have to be
+                        // pointed at explicitly or every route answers 404
+                        .AddApplicationPart(typeof(Controllers.ImportController).Assembly)
+                        .AddJsonOptions(cfg =>
+                        {
+                            cfg.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
+                            cfg.JsonSerializerOptions.Converters.Add(new NullableUtcDateTimeConverter());
+                            cfg.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                        });
 
         builder.Services.AddFinanceMcp();
 
@@ -57,6 +75,7 @@ public sealed class McpTestHost : IAsyncDisposable
         app.UseCors();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.MapControllers();
         app.MapFinanceMcp();
 
         app.StartAsync().GetAwaiter().GetResult();

@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp.DTOs;
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// A statement read, scanned against what the wallet already holds and — when asked — written, all
@@ -33,6 +33,10 @@ public record StatementImportResult
     /// </summary>
     public int RepeatedInBatch { get; set; }
     /// <summary>
+    /// How many rows the caller left out of the commit through 'skipIndexes'
+    /// </summary>
+    public int Skipped { get; set; }
+    /// <summary>
     /// How many transactions this call actually wrote. 0 on a dry run, which is the default
     /// </summary>
     public int Saved { get; set; }
@@ -43,7 +47,8 @@ public record StatementImportResult
     /// </summary>
     public string[] Warnings { get; set; } = [];
     /// <summary>
-    /// One entry per row of the file, in order
+    /// One entry per row of the file, in order. Null when the caller asked only for the counts —
+    /// an empty list would read as a statement with nothing in it
     /// </summary>
-    public ImportedRow[] Rows { get; set; } = [];
+    public ImportedRow[]? Rows { get; set; }
 }

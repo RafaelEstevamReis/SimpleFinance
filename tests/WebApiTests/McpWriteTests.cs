@@ -3,6 +3,7 @@ namespace Simple.Finance.WebApi.Tests;
 using ModelContextProtocol.Client;
 using System;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -176,12 +177,15 @@ public class McpWriteTests(McpTestHost host)
         var rows = updated.GetProperty("rows").EnumerateArray().ToArray();
 
         Assert.Equal(2, updated.GetProperty("updated").GetInt32());
+        // Unpaid rows: the effective date IS the due date, so there is nothing extra to show
+        Assert.All(rows, row => Assert.Equal(JsonValueKind.Null, row.GetProperty("dueDate").ValueKind));
         Assert.All(rows, row => Assert.Equal(-95m, row.GetProperty("value").GetDecimal()));
         Assert.Equal(new DateTime(2026, 1, 31, 0, 0, 0, DateTimeKind.Utc), rows[0].GetProperty("date").GetDateTime().ToUniversalTime());
         // February has no 31st: the due day lands on the last day the month has
         Assert.Equal(new DateTime(2026, 2, 28, 0, 0, 0, DateTimeKind.Utc), rows[1].GetProperty("date").GetDateTime().ToUniversalTime());
 
         var settled = await client.CallJsonAsync("bulk_update_transactions", new { ids, settle = true });
+
         Assert.All(settled.GetProperty("rows").EnumerateArray(), row =>
         {
             Assert.StartsWith("[Pd] ", row.GetProperty("text").GetString());

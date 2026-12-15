@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp.Tools;
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// Statement formats this service parses

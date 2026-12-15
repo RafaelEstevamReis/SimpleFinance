@@ -36,6 +36,12 @@ public record TransactionLine
     /// Category that forced its sign, 0 on the legs of a transfer
     /// </summary>
     public long CategoryId { get; set; }
+    /// <summary>
+    /// When it was agreed to happen, and only when that is not the date above: a bill paid late or
+    /// early, an installment charged before its due day. Null when both dates are the same day,
+    /// which is the ordinary case — so a write that moved only the due date still shows its work
+    /// </summary>
+    public DateTime? DueDate { get; set; }
 
     /// <summary>
     /// A row of the library turned into a line, prefix included
@@ -48,6 +54,7 @@ public record TransactionLine
         Value = tx.EffectiveValue,
         WalletId = tx.WalletId,
         CategoryId = tx.CategoryId,
+        DueDate = tx.DueDate.Date == tx.EffectiveDate.Date ? null : tx.DueDate,
     };
 
     /// <summary>

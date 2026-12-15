@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp;
+namespace Simple.Finance.WebApi.Importing;
 
 /// <summary>
 /// A statement that was read and scanned but not written yet. It lives in memory, never in the

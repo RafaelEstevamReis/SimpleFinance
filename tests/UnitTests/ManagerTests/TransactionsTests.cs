@@ -658,6 +658,19 @@ public class TransactionsTests : ManagerTestBase
     }
 
     [Fact]
+    public void CreateWalletTransfer_IntoTheSameWallet_Throws()
+    {
+        // the two legs would cancel each other: nothing moves, and both rows stay on the statement
+        // claiming something did
+        var wallet = newWallet("Checking");
+
+        var ex = Assert.Throws<ArgumentException>(()
+            => mgr.CreateWalletTransfer(wallet, 0, wallet, 0, "Move", 100m, past, past, paid: true, paymentDetails: null));
+
+        Assert.Contains("different", ex.Message);
+    }
+
+    [Fact]
     public void CreateWalletTransfer_MovesTheBalances()
     {
         var source = newWallet("Source");

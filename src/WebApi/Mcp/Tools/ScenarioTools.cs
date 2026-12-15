@@ -135,13 +135,16 @@ public class ScenarioTools(ManagerCache managers, AccountWriteLock locks) : Acco
 
     private static ScenarioDetailResult detailOf(Manager manager, Tables.Scenario scenario, bool withItems)
     {
-        var items = withItems ? manager.GetScenarioItems(scenario.Id).ToArray() : [];
+        // The count and the total are read either way: a list answering 'items: []' reads as a
+        // scenario with nothing in it, and a plan is decided on exactly that number
+        var items = manager.GetScenarioItems(scenario.Id).ToArray();
 
         return new ScenarioDetailResult
         {
             Scenario = ScenarioResponse.From(scenario),
-            Items = [.. items.Select(ScenarioItemResponse.From)],
+            ItemCount = items.Length,
             ItemsTotal = items.Sum(o => o.Value),
+            Items = withItems ? [.. items.Select(ScenarioItemResponse.From)] : null,
         };
     }
 

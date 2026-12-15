@@ -377,6 +377,8 @@ GROUP BY WalletId", new
 
     public (long payId, long receiveId) CreateWalletTransfer(long sourceWallet, long sourceCategory, long destinationWallet, long destinationCategory, string description, decimal value, DateTime dueDate, DateTime paymentDate, bool paid, string? paymentDetails)
     {
+        if (sourceWallet == destinationWallet) throw new ArgumentException("sourceWallet and destinationWallet must be different");
+
         if (sourceCategory != 0 || destinationCategory != 0)
         {
             var categories = GetCategories().ToArray();

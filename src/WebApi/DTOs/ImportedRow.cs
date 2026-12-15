@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp.DTOs;
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// What became of one row of a statement: what it says, what the scan concluded about it, and the

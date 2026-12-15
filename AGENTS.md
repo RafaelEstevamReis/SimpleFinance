@@ -97,6 +97,10 @@ long enough that a ninth region in it was the worse of the two evils.
    refused earlier, by `CreateUpdateTransaction`/`CreateUpdateBulkTransaction` — not here, because
    `CreateWalletTransfer` writes both legs through this function and a transfer carries no category.
 4. `PaymentCurrency` is upper-cased and, when both sides are non-empty, must equal `Wallet.BaseCurrency`.
+   Empty is the common case and means "the wallet's". It earns its keep on a multi-currency
+   payment: with `ReferenceCurrency`/`RC_*` the row freezes the rate of that very transaction (paid in
+   EUR, settled in USD), which a historical price table can only approximate, and reading it off the
+   row saves hitting the wallet on every line.
 5. `Type == WalletTransfer` throws here — transfers have their own API. `Special` is `NotImplementedException`.
 6. `Changed` always set to `UtcNow`; `Created` preserved from the original row on update.
 7. `Category.IsExpense` cannot change after creation (`CreateUpdateCategory` throws).
@@ -120,8 +124,10 @@ Messages are qualified (`'Wallet.Name'`) because seven tables carry a `Name`.
 
 `CreateWalletTransfer(...)` writes **two** `Transac` rows (negative on source wallet, positive on destination),
 then `UPDATE`s both to `Type = WalletTransfer` with `TypeOtherId` cross-linking them, then logs both.
-Source category must be `IsExpense`, destination must not. Update the pair via `UpdateWalletTransfer` /
-`ManagerExtensions.GetTransferPair` — never through `CreateUpdateTransaction`.
+The two wallets must be different — one wallet would get both legs, they would cancel, and the pair
+would sit on the statement claiming something moved. Source category must be `IsExpense`, destination
+must not. Update the pair via `UpdateWalletTransfer` / `ManagerExtensions.GetTransferPair` — never
+through `CreateUpdateTransaction`.
 
 ### ChangeLog + notifications
 
@@ -250,7 +256,9 @@ whole file would invert half of it; two categories keep every row on the side it
 for either to leave those rows uncategorised, and then the caller has to categorise them before saving:
 `CreateUpdateTransaction` refuses `CategoryId == 0`.
 Imported rows are `Status = Paid`, `Type = Simple`, both dates set to the posted date; OFX keeps `FitId`
-in `ExternalIdentifier`. Nothing deduplicates on `ExternalIdentifier` — callers must.
+in `ExternalIdentifier` **and nowhere else** — repeating it in `Description` made the same movement
+typed by hand read as a different text, so a dedupe by description called it new. Nothing deduplicates
+on `ExternalIdentifier` — callers must.
 
 - `OFX/` — `OfxFile` XML deserializer (`FromFile`, `FromFile_Encoding1252`, `FromXML`) + `OfxWriter`.
 - `MT940/` — `MT940Parser` / `MT940Statement`, rule-driven field splitting via `MTHelper`.
@@ -360,12 +368,16 @@ Everything it writes lives under the application folder, composed by `AppPaths`:
   field; it is the same credential, not a second one. OAuth 2.1 with resource metadata, which the MCP
   spec expects of a public server, is deliberately not implemented: an account here *is* a GUID, with
   no login to delegate.
-- **`Mcp/StagingCache`** keeps a statement that was read and scanned while the caller decides what to
-  keep, in `IMemoryCache`, per account, for 20 minutes. It is the only thing the server remembers
-  between calls, and it exists twice over: a statement that travels out to an agent and back in again
-  is the most expensive thing this service can do, and staging drafts as real rows would fill the
-  change log with the import process instead of with the money. `import_statement` reads, scans and
-  stages; `commit_import` writes what is left after `skipIndexes`.
+- **`Importing/StagingCache`** keeps a statement that was read and scanned while the caller decides
+  what to keep, in `IMemoryCache`, per account, for 20 minutes. It is the only thing the server
+  remembers between calls, and it exists twice over: a statement that travels out to an agent and back
+  in again is the most expensive thing this service can do, and staging drafts as real rows would fill
+  the change log with the import process instead of with the money. Two doors fill it —
+  `POST /api/import/{ofx|mt940}/staged`, a multipart upload whose answer is the handle plus the three
+  counts, and the `import_statement` tool for a caller with no shell — and `commit_import` writes what
+  is left after `skipIndexes`. `Importing/StatementPipeline` is the reading, the scan and the shaping
+  both doors share: a fingerprint written twice would make the same file answer differently depending
+  on which door it came through.
 - **`Importing/StatementImport`** holds what the upload controller and the MCP tool must agree on:
   the size cap, the UTF-8/Latin1 decoding and the two-default-categories rule. Those rules exist because
   neither caller reaches the `Manager`, so duplicating them would let one side drift.

@@ -29,7 +29,6 @@ internal static class McpSetup
     {
         services.AddHttpContextAccessor();
         services.AddSingleton<AccountWriteLock>();
-        services.AddSingleton<StagingCache>();
 
         services.AddCors(options => options.AddPolicy(CorsPolicy, policy => policy.WithOrigins()));
 

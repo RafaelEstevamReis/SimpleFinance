@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp;
+namespace Simple.Finance.WebApi.Importing;
 
 /// <summary>
 /// Short-lived server-side memory for work in progress — today, a statement read and scanned while

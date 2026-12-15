@@ -240,6 +240,10 @@ public class McpToolsTests(McpTestHost host)
 
         Assert.True(settled.GetProperty("date").GetDateTime().ToUniversalTime() > past);
         Assert.Equal(-95m, settled.GetProperty("value").GetDecimal());
+
+        // Cash moved today, the bill was due in March: the line shows the due date too, because the
+        // effective date alone would hide which bill this is
+        Assert.Equal(past, settled.GetProperty("dueDate").GetDateTime().ToUniversalTime());
     }
 
     [Fact]

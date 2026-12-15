@@ -34,7 +34,10 @@ public static class TransactionImporter
                 CounterpartyId = 0,
                 Status = Transac.PaymentStatus.Paid,
 
-                Description = (tx.Name ?? tx.Memo ?? "[?]") + ($" [{tx.FitId}]").Replace("[]", "").Trim(),
+                // The bank's id lives in ExternalIdentifier and nowhere else: repeating it here made
+                // the text differ from the same movement typed by hand, so a dedupe by description
+                // called it new
+                Description = describe(tx.Name, tx.Memo),
                 DueDate = tx.DatePosted() ?? DateTime.UtcNow,
                 DueValue = tx.Ammount,
                 PaymentDate = tx.DatePosted() ?? DateTime.UtcNow,
@@ -72,6 +75,18 @@ public static class TransactionImporter
 
             yield return tr;
         }
+    }
+
+    /// <summary>
+    /// What an OFX line says it is: the payee when the bank sent one, the memo otherwise, and
+    /// '[?]' when it sent neither — a transaction without a description cannot be saved
+    /// </summary>
+    private static string describe(string? name, string? memo)
+    {
+        if (!string.IsNullOrWhiteSpace(name)) return name!.Trim();
+        if (!string.IsNullOrWhiteSpace(memo)) return memo!.Trim();
+
+        return "[?]";
     }
 
     /// <summary>

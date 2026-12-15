@@ -1,4 +1,4 @@
-namespace Simple.Finance.WebApi.Mcp.DTOs;
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// What a scan concluded about one parsed row
@@ -18,4 +18,9 @@ public enum DuplicateVerdict
     /// ranges carry the same rows twice
     /// </summary>
     RepeatedInBatch,
+    /// <summary>
+    /// The caller left it out of the commit. Nothing was concluded about the row: it was new and
+    /// stays unwritten
+    /// </summary>
+    Skipped,
 }

@@ -3,6 +3,7 @@ namespace Simple.Finance.WebApi.Tests;
 using ModelContextProtocol.Client;
 using System;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -113,6 +114,38 @@ public class McpAccountAndPlanningTests(McpTestHost host)
         await client.CallTextAsync("set_scenarios_active", new { ids = new[] { scenarioId }, active = true });
         await client.CallTextAsync("set_scenario_items_enabled", new { ids = new[] { enabledId }, enabled = false });
         Assert.Empty((await client.CallJsonAsync("project_scenarios", new { window.start, window.end, isActive = true })).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_scenario_list_says_how_much_is_in_each_one_without_listing_it()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId) = await setupAsync(client);
+
+        var scenarioId = (await client.CallJsonAsync("save_scenario", new { id = 0, name = "Move out", isActive = true }))
+            .GetProperty("id").GetInt64();
+
+        await client.CallJsonAsync("save_scenario_items", new
+        {
+            scenarioId,
+            items = new[]
+            {
+                new { id = 0, walletId, categoryId = expenseId, date = past, value = 5200m, name = "Deposit", isEnabled = true },
+                new { id = 0, walletId, categoryId = expenseId, date = past, value = 2600m, name = "Rent", isEnabled = true },
+            },
+        });
+
+        var listed = (await client.CallJsonAsync("get_scenarios")).EnumerateArray().Single();
+
+        // The list carries the real figures: an empty 'items' array would read as a scenario with
+        // nothing in it, and that is exactly the number a plan is decided on
+        Assert.Equal(2, listed.GetProperty("itemCount").GetInt32());
+        Assert.Equal(-7800m, listed.GetProperty("itemsTotal").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("items").ValueKind);
+
+        var one = (await client.CallJsonAsync("get_scenarios", new { scenarioId })).EnumerateArray().Single();
+
+        Assert.Equal(2, one.GetProperty("items").EnumerateArray().Count());
     }
 
     [Fact]
