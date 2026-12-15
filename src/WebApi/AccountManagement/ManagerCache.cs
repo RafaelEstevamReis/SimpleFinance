@@ -1,11 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.AccountManagement;
 
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
-using System;
-using System.IO;
-using System.Threading;
-
 /// <summary>
 /// Keeps one live <see cref="Manager"/> per account.
 /// Entering the cache is what initializes (and backs up) that account's database
@@ -17,8 +11,10 @@ public class ManagerCache(IMemoryCache cache, ILogger<ManagerCache> logger)
     /// </summary>
     public static readonly TimeSpan IdleExpiration = TimeSpan.FromMinutes(30);
 
-    // Only guards creation: two requests of the same account must not both
-    // initialize and back up the same file. Usage itself is not serialized
+    /// <summary>
+    /// Only guards creation: two requests of the same account must not both
+    /// initialize and back up the same file. Usage itself is not serialized
+    /// </summary>
     private readonly Lock createLock = new();
 
     /// <summary>
@@ -49,6 +45,9 @@ public class ManagerCache(IMemoryCache cache, ILogger<ManagerCache> logger)
     public static string BackupNameFor(Guid accountKey, DateTime utcDay)
         => Path.Combine(AppPaths.UserBackupFolder(accountKey), utcDay.ToString("yyyyMMdd"));
 
+    /// <summary>
+    /// Opens an account's database, migrating it and taking the day's backup before anything reads it
+    /// </summary>
     private Manager create(Guid accountKey)
     {
         var dbFile = AppPaths.UserDbFile(accountKey);
@@ -64,5 +63,8 @@ public class ManagerCache(IMemoryCache cache, ILogger<ManagerCache> logger)
         return manager;
     }
 
+    /// <summary>
+    /// Cache entry of one account's Manager
+    /// </summary>
     private static string keyOf(Guid accountKey) => $"manager:{accountKey:D}";
 }

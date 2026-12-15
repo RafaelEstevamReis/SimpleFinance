@@ -1,10 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.Auth;
-using System;
-
 /// <summary>
 /// Base for every controller that works on the finance data of the authenticated account.
 /// Resolves the Key of the request into that account's <see cref="Manager"/>
@@ -14,6 +9,9 @@ using System;
 [Produces("application/json")]
 public abstract class AccountControllerBase(ManagerCache managers) : ControllerBase
 {
+    /// <summary>
+    /// Resolved on first touch, so a request that reads no finance data opens no database
+    /// </summary>
     private Manager? manager;
 
     /// <summary>

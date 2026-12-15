@@ -1,13 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 /// <summary>
 /// Wallets: where the money is. Every balance is in the wallet's own currency
 /// </summary>
@@ -107,5 +99,8 @@ public class WalletsController(ManagerCache managers) : AccountControllerBase(ma
         };
     }
 
+    /// <summary>
+    /// The wallet, or null when the id is not one of this account's
+    /// </summary>
     private Tables.Wallet? find(long id) => Manager.GetWallets().FirstOrDefault(o => o.Id == id);
 }

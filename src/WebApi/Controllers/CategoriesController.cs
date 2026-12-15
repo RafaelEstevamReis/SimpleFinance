@@ -1,11 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System.Linq;
-
 /// <summary>
 /// Categories: what the money is for. IsExpense decides the sign of every transaction
 /// </summary>
@@ -63,5 +57,8 @@ public class CategoriesController(ManagerCache managers) : AccountControllerBase
         return CategoryResponse.From(category);
     }
 
+    /// <summary>
+    /// The category, or null when the id is not one of this account's
+    /// </summary>
     private Tables.Category? find(long id) => Manager.GetCategories().FirstOrDefault(o => o.Id == id);
 }

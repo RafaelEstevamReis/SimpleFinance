@@ -63,7 +63,7 @@ public static class TransactionImporter
                 CounterpartyId = 0,
                 Status = Transac.PaymentStatus.Paid,
 
-                Description = tx.ReferenceForOwner,
+                Description = describe(tx),
                 DueDate = tx.Date,
                 DueValue = value,
                 PaymentDate = tx.Date,
@@ -72,6 +72,20 @@ public static class TransactionImporter
 
             yield return tr;
         }
+    }
+
+    /// <summary>
+    /// What a MT940 line says it is. ':86:' (AdditionalInformation) carries the text a human reads;
+    /// ':61:' only carries the owner's 16-character reference, which is usually a truncated fragment.
+    /// Falls back to that reference, and then to '[?]', because a transaction without a description
+    /// cannot be saved
+    /// </summary>
+    private static string describe(MT940Statement.MTStatement tx)
+    {
+        var information = string.Join(" ", tx.AdditionalInformation.Where(o => !string.IsNullOrWhiteSpace(o))).Trim();
+        if (information.Length > 0) return information;
+
+        return string.IsNullOrWhiteSpace(tx.ReferenceForOwner) ? "[?]" : tx.ReferenceForOwner.Trim();
     }
 
     public static IEnumerable<Transac> FromCSV(string filePath, Func<string[], Transac> func, char delimiter = ',')

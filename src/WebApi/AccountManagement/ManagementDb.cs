@@ -1,17 +1,19 @@
 ﻿namespace Simple.Finance.WebApi.AccountManagement;
 
-using Simple.Sqlite;
-using System;
-using System.Linq;
-
 /// <summary>
 /// The management database at [app]/data/db.sqlite: accounts and their preferences.
 /// Finance data never lands here, each account has its own database
 /// </summary>
 public class ManagementDb
 {
+    /// <summary>
+    /// The management database, which holds the accounts and never any finance data
+    /// </summary>
     private readonly ConnectionFactory db;
 
+    /// <summary>
+    /// Opens the management database file, creating nothing: <see cref="Initialize"/> builds the schema
+    /// </summary>
     public ManagementDb()
     {
         db = ConnectionFactory.FromFile(AppPaths.ManagementDbFile);

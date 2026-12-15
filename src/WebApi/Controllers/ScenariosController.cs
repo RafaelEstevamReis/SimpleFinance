@@ -1,12 +1,5 @@
 namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Linq;
-
 /// <summary>
 /// Scenarios: named sets of hypothetical movements used to compare futures.
 /// Nothing here reaches the real transactions, and nothing here is logged on the change log
@@ -217,6 +210,9 @@ public class ScenariosController(ManagerCache managers) : AccountControllerBase(
     public ActionResult<ScenarioItemResponse[]> ProjectWallet(long walletId)
         => Manager.ProjectScenariosItemsFor(walletId).Select(ScenarioItemResponse.From).ToArray();
 
+    /// <summary>
+    /// The item, which is only ever addressable through the scenario it belongs to
+    /// </summary>
     private Tables.ScenarioItem? findItem(long scenarioId, long itemId)
     {
         var item = Manager.GetScenarioItemById(itemId);

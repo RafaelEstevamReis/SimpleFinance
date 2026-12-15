@@ -1,7 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.DTOs;
 
-using System;
-
 /// <summary>
 /// Answer of the public liveness endpoint
 /// </summary>

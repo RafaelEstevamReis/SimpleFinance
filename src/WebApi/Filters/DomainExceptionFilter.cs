@@ -1,19 +1,21 @@
 ﻿namespace Simple.Finance.WebApi.Filters;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.Extensions.Logging;
-using System;
-
 /// <summary>
 /// Turns the validation exceptions of the Manager into HTTP answers.
 /// The library rejects invalid data by throwing, and those are client errors, not server faults
 /// </summary>
 internal class DomainExceptionFilter(ILogger<DomainExceptionFilter> logger) : IExceptionFilter
 {
+    /// <summary>
+    /// Rejections are logged as warnings: they are the caller's errors, not faults of the service
+    /// </summary>
     private readonly ILogger<DomainExceptionFilter> logger = logger;
 
+    /// <summary>
+    /// Maps the exceptions the library validates with into a ProblemDetails answer: 400 for an
+    /// invalid argument or operation, 501 for what it does not support. Any other exception is
+    /// left untouched and becomes a 500, because that one really is a server fault
+    /// </summary>
     public void OnException(ExceptionContext context)
     {
         var (status, title) = context.Exception switch

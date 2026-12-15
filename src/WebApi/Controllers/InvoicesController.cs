@@ -1,12 +1,5 @@
 namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Linq;
-
 /// <summary>
 /// Invoices: commercial documents, not money. The money is on the transactions that settle them,
 /// and that is where the wallet and the category live.
@@ -201,6 +194,9 @@ public class InvoicesController(ManagerCache managers) : AccountControllerBase(m
         return NoContent();
     }
 
+    /// <summary>
+    /// The line, which is only ever addressable through the document it belongs to
+    /// </summary>
     private Tables.InvoiceItem? findItem(long invoiceId, long itemId)
     {
         var item = Manager.GetInvoiceItemById(itemId);

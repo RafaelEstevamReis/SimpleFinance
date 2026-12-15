@@ -1,8 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Auth;
 
-using System;
-using System.Security.Claims;
-
 public static class ClaimsPrincipalExtensions
 {
     /// <summary>

@@ -1,12 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Collections.Generic;
-
 /// <summary>
 /// Audit trail: every write the Manager made, field by field.
 /// It is written automatically, there is no way to add or remove entries

@@ -1,22 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi.Models;
-using Serilog;
-using Serilog.Events;
-using Simple.Finance.WebApi;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.Auth;
-using Simple.Finance.WebApi.DataConverters;
-using Simple.Finance.WebApi.Filters;
-using System;
-using System.IO;
-using System.Reflection;
-using System.Text.Json.Serialization;
-
-AppPaths.EnsureFolders();
+﻿AppPaths.EnsureFolders();
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
@@ -65,7 +47,7 @@ try
             Name = ApiKeyDefaults.HeaderName,
             Type = SecuritySchemeType.ApiKey,
             In = ParameterLocation.Header,
-            Description = $"Account Key (GUID) on the '{ApiKeyDefaults.HeaderName}' header",
+            Description = $"Account Key (GUID) on the '{ApiKeyDefaults.HeaderName}' header, or as a '{ApiKeyDefaults.BearerScheme}' token on Authorization",
         });
         cfg.AddSecurityRequirement(new OpenApiSecurityRequirement
         {
@@ -90,6 +72,9 @@ try
             });
     });
 
+    // Agents talk to the same account over MCP, on /mcp
+    builder.Services.AddFinanceMcp();
+
     var app = builder.Build();
     app.Services.GetRequiredService<ManagementDb>().Initialize();
 
@@ -108,6 +93,7 @@ try
 
     app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous().ExcludeFromDescription();
     app.MapControllers();
+    app.MapFinanceMcp();
 
     app.Run();
     return 0;

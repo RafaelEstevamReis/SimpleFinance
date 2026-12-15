@@ -1,14 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System.IO;
-using System.Linq;
-
 /// <summary>
 /// Accounts. Creating one is creating a new Key, and the Key is the only credential
 /// </summary>
@@ -101,10 +92,10 @@ public class AccountController(ManagementDb management, ManagerCache managers, I
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public ActionResult<PreferenceResponse> SetPreference(string name, [FromBody] PreferenceRequest request)
     {
-        if (!isValidName(name)) return BadRequest(invalidNameMessage);
-
         var value = request.Value ?? string.Empty;
-        if (value.Length > maxValueLength) return BadRequest($"Preference value must be at most {maxValueLength} characters");
+
+        var rejection = PreferenceRules.Rejection(name, value);
+        if (rejection is not null) return BadRequest(rejection);
 
         management.SetPreference(AccountKey, name, value);
 
@@ -120,31 +111,8 @@ public class AccountController(ManagementDb management, ManagerCache managers, I
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult RemovePreference(string name)
     {
-        if (!isValidName(name)) return BadRequest(invalidNameMessage);
+        if (!PreferenceRules.IsValidName(name)) return BadRequest(PreferenceRules.InvalidNameMessage);
 
         return management.RemovePreference(AccountKey, name) ? NoContent() : NotFound();
-    }
-
-    private const int maxNameLength = 50;
-    private const int maxValueLength = 512;
-    private static readonly string invalidNameMessage = $"Preference name must be at most {maxNameLength} characters of 'a'-'z', '0'-'9' and '-'";
-
-    /// <summary>
-    /// Keeps the keys boring: lowercase, digits and hyphens, nothing else.
-    /// '/' is deliberately out — it would need a catch-all route, it is mangled differently by
-    /// proxies when encoded, and <see cref="AccountManagement.ManagementDb"/> reserves it as the
-    /// separator of the stored unique key. Do not add it back
-    /// </summary>
-    private static bool isValidName(string name)
-    {
-        if (string.IsNullOrEmpty(name)) return false;
-        if (name.Length > maxNameLength) return false;
-
-        foreach (var c in name)
-        {
-            var allowed = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
-            if (!allowed) return false;
-        }
-        return true;
     }
 }
