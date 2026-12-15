@@ -51,8 +51,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "get_transaction", Title = "A single transaction", ReadOnly = true, OpenWorld = false)]
     [Description("One transaction by id, with both dates, both values and the effective pair.")]
-    public TransactionLine GetTransaction(ClaimsPrincipal? user, long id)
-        => TransactionLine.From(find(Read(user), id));
+    public TransactionResponse GetTransaction(ClaimsPrincipal? user, long id)
+        => TransactionResponse.From(find(Read(user), id));
 
     [McpServerTool(Name = "list_overdue", Title = "What is overdue", ReadOnly = true, OpenWorld = false)]
     [Description("""

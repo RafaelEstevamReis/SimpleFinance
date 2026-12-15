@@ -97,6 +97,34 @@ public class McpToolsTests(McpTestHost host)
     }
 
     [Fact]
+    public async Task A_single_read_answers_the_whole_record_and_not_a_line()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var created = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Rent",
+            dueDate = past,
+            dueValue = 800m,
+        });
+
+        var found = await client.CallJsonAsync("get_transaction", new { id = created.GetProperty("id").GetInt64() });
+
+        // Lists answer lines; this one is what an edit screen reads, so both dates and both values
+        // have to be there — the line carries only the effective pair
+        Assert.Equal("Rent", found.GetProperty("description").GetString());
+        Assert.Equal("Unpaid", found.GetProperty("status").GetString());
+        Assert.Equal(past, found.GetProperty("dueDate").GetDateTime().ToUniversalTime());
+        Assert.Equal(-800m, found.GetProperty("dueValue").GetDecimal());
+        Assert.Equal(0m, found.GetProperty("paidValue").GetDecimal());
+        Assert.Equal(-800m, found.GetProperty("effectiveValue").GetDecimal());
+    }
+
+    [Fact]
     public async Task The_category_forces_the_sign_of_a_positive_value()
     {
         await using var client = await host.ConnectAsync(host.NewAccount());
