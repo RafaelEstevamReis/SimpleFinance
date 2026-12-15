@@ -97,6 +97,41 @@ public class McpToolsTests(McpTestHost host)
     }
 
     [Fact]
+    public async Task A_search_comes_back_as_a_timeline_without_being_asked()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        foreach (var day in new[] { 20, 5, 12 })
+        {
+            await client.CallJsonAsync("save_transaction", new
+            {
+                id = 0,
+                walletId,
+                categoryId = expenseId,
+                description = $"Bill {day}",
+                dueDate = new DateTime(2026, 4, day, 0, 0, 0, DateTimeKind.Utc),
+                dueValue = 10m * day,
+            });
+        }
+
+        // No 'order' sent: the rows must still be a timeline, or a list an agent reads as one is
+        // whatever the database happened to return
+        var found = await client.CallJsonAsync("search_transactions", new
+        {
+            dateType = "DueDate",
+            start = new DateTime(2026, 4, 1, 0, 0, 0, DateTimeKind.Utc),
+            end = new DateTime(2026, 4, 30, 0, 0, 0, DateTimeKind.Utc),
+        });
+
+        var dates = found.GetProperty("rows").EnumerateArray()
+                         .Select(o => o.GetProperty("date").GetDateTime().ToUniversalTime().Day)
+                         .ToArray();
+
+        Assert.Equal([5, 12, 20], dates);
+    }
+
+    [Fact]
     public async Task A_single_read_answers_the_whole_record_and_not_a_line()
     {
         await using var client = await host.ConnectAsync(host.NewAccount());

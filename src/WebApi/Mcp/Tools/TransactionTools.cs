@@ -16,8 +16,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
     [Description("""
         Transactions on a window. 'dateType': DueDate is the bills view (any status), PaymentDate the
         cash view (paid only), EffectiveDate the timeline. The three ids compose with AND, and 0 selects
-        the rows carrying none (categoryId 0 are the transfer legs). 'limit' needs an 'order'. At most
-        300 rows; ask summarize_transactions for totals. UTC.
+        the rows carrying none (categoryId 0 are the transfer legs). Rows come oldest first by the date
+        'dateType' chose unless 'order' says otherwise. At most 300 rows; ask summarize_transactions
+        for totals. UTC.
         """)]
     public TransactionSearchResult SearchTransactions(ClaimsPrincipal? user,
         Manager.SearchTransactionsDate dateType,
@@ -37,7 +38,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             WalletId = walletId,
             CategoryId = categoryId,
             CounterpartyId = counterpartyId,
-            Order = order,
+            // A list read by an agent is read as a timeline: unordered rows would be whatever the
+            // database happened to return, and a 'limit' over them would not even be reproducible
+            Order = order ?? SearchOrder.Asc,
             Limit = limit,
         };
         var rejection = request.Rejection();
