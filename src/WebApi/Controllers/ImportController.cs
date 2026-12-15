@@ -7,11 +7,9 @@ using Simple.Finance.Importers.MT940;
 using Simple.Finance.Importers.OFX;
 using Simple.Finance.WebApi.AccountManagement;
 using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Collections.Generic;
+using Simple.Finance.WebApi.Importing;
 using System.IO;
 using System.Linq;
-using System.Text;
 
 /// <summary>
 /// Statement import: reads a bank file and answers with the transactions it contains.
@@ -21,9 +19,9 @@ using System.Text;
 public class ImportController(ManagerCache managers) : AccountControllerBase(managers)
 {
     /// <summary>
-    /// Largest statement accepted. Statements are text and small; this only stops abuse
+    /// Largest statement accepted, the same cap the MCP tool applies
     /// </summary>
-    private const long maxFileSize = 512 * 1024;
+    private const long maxFileSize = StatementImport.MaxFileSize;
 
     /// <summary>
     /// Parses an OFX statement (bank or credit card, XML or the older SGML form).
@@ -86,59 +84,24 @@ public class ImportController(ManagerCache managers) : AccountControllerBase(man
     {
         if (request.File is null || request.File.Length == 0) return BadRequest("'File' is required");
 
-        if (Manager.GetWallets().All(o => o.Id != request.WalletId))
-        {
-            return BadRequest($"Invalid Wallet Id: {request.WalletId}");
-        }
+        var rejection = StatementImport.Validate(Manager,
+                                                 request.WalletId,
+                                                 request.DefaultIncomeCategoryId,
+                                                 request.DefaultExpenseCategoryId);
 
-        var categories = Manager.GetCategories().ToDictionary(o => o.Id);
-
-        return checkCategory(categories, request.DefaultExpenseCategoryId, nameof(ImportRequest.DefaultExpenseCategoryId), isExpense: true)
-            ?? checkCategory(categories, request.DefaultIncomeCategoryId, nameof(ImportRequest.DefaultIncomeCategoryId), isExpense: false);
+        return rejection is null ? null : BadRequest(rejection);
     }
 
-    /// <summary>
-    /// The sign the bank gave the row is what picks between the two categories, so a category
-    /// on the wrong side would land on exactly the rows whose sign the Manager then flips
-    /// </summary>
-    private ActionResult? checkCategory(Dictionary<long, Tables.Category> categories, long categoryId, string field, bool isExpense)
-    {
-        if (categoryId == 0) return null;
-        if (!categories.TryGetValue(categoryId, out var category)) return BadRequest($"Invalid Category Id: {categoryId}");
+    private static string[] readLines(IFormFile file) => StatementImport.ReadLines(readBytes(file));
 
-        if (category.IsExpense != isExpense)
-        {
-            return BadRequest($"'{field}' must {(isExpense ? "" : "not ")}be 'IsExpense'");
-        }
+    private static string readText(IFormFile file) => StatementImport.ReadText(readBytes(file));
 
-        return null;
-    }
-
-    private static string[] readLines(IFormFile file)
-        => readText(file).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-
-    /// <summary>
-    /// Reads the upload as text. Bank files are commonly Windows-1252, so bytes that are
-    /// not valid UTF-8 are decoded as Latin1 instead of becoming replacement characters
-    /// </summary>
-    private static string readText(IFormFile file)
+    private static byte[] readBytes(IFormFile file)
     {
         using var upload = file.OpenReadStream();
         using var buffer = new MemoryStream();
         upload.CopyTo(buffer);
 
-        var bytes = buffer.ToArray();
-        string text;
-        try
-        {
-            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
-        }
-        catch (ArgumentException) // DecoderFallbackException: not UTF-8
-        {
-            text = Encoding.Latin1.GetString(bytes);
-        }
-
-        // A BOM survives GetString and would corrupt the first tag or field
-        return text.Length > 0 && text[0] == '\uFEFF' ? text.Substring(1) : text;
+        return buffer.ToArray();
     }
 }

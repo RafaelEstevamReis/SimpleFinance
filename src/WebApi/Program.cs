@@ -11,6 +11,7 @@ using Simple.Finance.WebApi.AccountManagement;
 using Simple.Finance.WebApi.Auth;
 using Simple.Finance.WebApi.DataConverters;
 using Simple.Finance.WebApi.Filters;
+using Simple.Finance.WebApi.Mcp;
 using System;
 using System.IO;
 using System.Reflection;
@@ -65,7 +66,7 @@ try
             Name = ApiKeyDefaults.HeaderName,
             Type = SecuritySchemeType.ApiKey,
             In = ParameterLocation.Header,
-            Description = $"Account Key (GUID) on the '{ApiKeyDefaults.HeaderName}' header",
+            Description = $"Account Key (GUID) on the '{ApiKeyDefaults.HeaderName}' header, or as a '{ApiKeyDefaults.BearerScheme}' token on Authorization",
         });
         cfg.AddSecurityRequirement(new OpenApiSecurityRequirement
         {
@@ -90,6 +91,9 @@ try
             });
     });
 
+    // Agents talk to the same account over MCP, on /mcp
+    builder.Services.AddFinanceMcp();
+
     var app = builder.Build();
     app.Services.GetRequiredService<ManagementDb>().Initialize();
 
@@ -108,6 +112,7 @@ try
 
     app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous().ExcludeFromDescription();
     app.MapControllers();
+    app.MapFinanceMcp();
 
     app.Run();
     return 0;

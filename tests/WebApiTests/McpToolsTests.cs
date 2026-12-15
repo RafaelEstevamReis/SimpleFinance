@@ -1,0 +1,351 @@
+namespace Simple.Finance.WebApi.Tests;
+
+using ModelContextProtocol.Client;
+using System;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+/// <summary>
+/// What the tools answer: the rules of the library reaching the caller as a message, the dates
+/// reaching it as UTC, and the totals this layer computes itself
+/// </summary>
+[Collection(McpHostCollection.Name)]
+public class McpToolsTests(McpTestHost host)
+{
+    private static readonly DateTime past = new(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task The_guide_is_served_as_a_resource()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+
+        var guide = await client.ReadResourceAsync(new Uri("finance://guide"), cancellationToken: TestContext.Current.CancellationToken);
+        var text = guide.Contents.OfType<ModelContextProtocol.Protocol.TextResourceContents>().Single().Text;
+
+        // It is the project's own AGENTS.md, embedded: a missing resource would only show up here
+        Assert.Contains("The three dates", text);
+    }
+
+    [Fact]
+    public async Task A_rejected_write_answers_the_librarys_own_message()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var message = await client.CallExpectingErrorAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Nothing",
+            dueDate = past,
+            dueValue = 0m,
+        });
+
+        Assert.Contains("DueValue", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Dates_travel_as_explicit_utc()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var created = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Groceries",
+            dueDate = past,
+            dueValue = 150m,
+        });
+
+        var result = await client.CallToolAsync("get_transaction", new System.Collections.Generic.Dictionary<string, object?>
+        {
+            ["id"] = created.GetProperty("id").GetInt64(),
+        }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // SQLite hands dates back as Unspecified: without the converters the 'Z' would be missing
+        // and every window the agent reasons about would shift by the server's offset
+        Assert.Contains("2026-03-10T00:00:00Z", McpToolExtensions.TextOf(result));
+    }
+
+    [Fact]
+    public async Task The_category_forces_the_sign_of_a_positive_value()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, incomeId) = await setupAsync(client);
+
+        var expense = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Groceries",
+            dueDate = past,
+            dueValue = 150m,
+        });
+        var income = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = incomeId,
+            description = "Salary",
+            dueDate = past,
+            dueValue = 1000m,
+        });
+
+        Assert.Equal(-150m, expense.GetProperty("dueValue").GetDecimal());
+        Assert.Equal(1000m, income.GetProperty("dueValue").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Settling_on_the_due_date_keeps_the_expense_on_its_month()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var bill = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Rent",
+            dueDate = past,
+            dueValue = 800m,
+        });
+
+        var settled = await client.CallJsonAsync("settle_transaction", new
+        {
+            id = bill.GetProperty("id").GetInt64(),
+            when = "OnDueDate",
+        });
+
+        Assert.Equal("Paid", settled.GetProperty("status").GetString());
+        Assert.Equal(past, settled.GetProperty("paymentDate").GetDateTime().ToUniversalTime());
+        Assert.Equal(-800m, settled.GetProperty("paidValue").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Settling_today_moves_the_cash_to_now()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var bill = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Water",
+            dueDate = past,
+            dueValue = 90m,
+        });
+
+        var settled = await client.CallJsonAsync("settle_transaction", new
+        {
+            id = bill.GetProperty("id").GetInt64(),
+            when = "Today",
+            paidValue = 95m,
+        });
+
+        Assert.True(settled.GetProperty("paymentDate").GetDateTime().ToUniversalTime() > past);
+        Assert.Equal(-95m, settled.GetProperty("paidValue").GetDecimal());
+    }
+
+    [Fact]
+    public async Task A_transfer_leg_cannot_be_written_as_a_transaction()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+        var cardId = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Card", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var transfer = await client.CallJsonAsync("create_transfer", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = cardId,
+            description = "Card invoice",
+            value = 300m,
+            dueDate = past,
+        });
+        var legId = transfer.GetProperty("source").GetProperty("id").GetInt64();
+
+        var message = await client.CallExpectingErrorAsync("save_transaction", new
+        {
+            id = legId,
+            walletId,
+            categoryId = expenseId,
+            description = "Card invoice",
+            dueDate = past,
+            dueValue = 300m,
+        });
+
+        Assert.Contains("update_transfer", message);
+    }
+
+    [Fact]
+    public async Task Summaries_group_by_category_and_leave_out_what_is_not_spending()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, incomeId) = await setupAsync(client);
+        var cardId = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Card", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        await payAsync(client, walletId, expenseId, "Groceries 1", 150m);
+        await payAsync(client, walletId, expenseId, "Groceries 2", 50m);
+        await payAsync(client, walletId, incomeId, "Salary", 1000m);
+
+        var reversed = await payAsync(client, walletId, expenseId, "Cancelled", 999m);
+        await client.CallJsonAsync("save_transaction", new
+        {
+            id = reversed,
+            walletId,
+            categoryId = expenseId,
+            description = "Cancelled",
+            dueDate = past,
+            dueValue = 999m,
+            paidValue = 999m,
+            paymentDate = past,
+            status = "Reversed",
+        });
+
+        // A transfer is money moving between the person's own wallets, never spending
+        await client.CallJsonAsync("create_transfer", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = cardId,
+            description = "Card invoice",
+            value = 300m,
+            dueDate = past,
+        });
+
+        var summary = await client.CallJsonAsync("summarize_transactions", new
+        {
+            groupBy = "Category",
+            start = past.AddDays(-1),
+            end = past.AddDays(1),
+        });
+
+        var groups = summary.GetProperty("groups").EnumerateArray().ToArray();
+        Assert.Equal(2, groups.Length);
+        Assert.All(groups, group => Assert.Equal("BRL", group.GetProperty("currency").GetString()));
+
+        var expenses = groups.Single(o => o.GetProperty("id").GetInt64() == expenseId);
+        Assert.Equal(-200m, expenses.GetProperty("total").GetDecimal());
+        Assert.Equal(2, expenses.GetProperty("count").GetInt32());
+
+        var income = groups.Single(o => o.GetProperty("id").GetInt64() == incomeId);
+        Assert.Equal(1000m, income.GetProperty("total").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Overdue_rows_are_listed_apart_from_the_projection()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Late bill",
+            dueDate = past,
+            dueValue = 120m,
+        });
+        await payAsync(client, walletId, expenseId, "Paid bill", 10m);
+
+        var overdue = await client.CallJsonAsync("list_overdue");
+        var rows = overdue.GetProperty("rows").EnumerateArray().ToArray();
+
+        Assert.Single(rows);
+        Assert.Equal("Late bill", rows[0].GetProperty("description").GetString());
+
+        // The projection ignores exactly those rows: only the paid one is in the balance
+        var projected = await client.CallJsonAsync("get_balances", new { atDate = DateTime.UtcNow.AddDays(30) });
+        var wallet = projected.EnumerateArray().Single(o => o.GetProperty("walletId").GetInt64() == walletId);
+
+        Assert.Equal(-10m, wallet.GetProperty("balance").GetDecimal());
+    }
+
+    [Fact]
+    public async Task An_invoice_moves_no_money_until_a_transaction_links_to_it()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+
+        var invoice = await client.CallJsonAsync("save_invoice", new
+        {
+            id = 0,
+            name = "Internet",
+            totalValue = -100m,
+            issueDate = past,
+            dueDate = past,
+            currency = "BRL",
+        });
+        var invoiceId = invoice.GetProperty("id").GetInt64();
+
+        await client.CallJsonAsync("save_invoice_items", new
+        {
+            invoiceId,
+            items = new[] { new { id = 0, name = "Plan", quantity = 1m, unitValue = 120m, discount = 20m } },
+        });
+
+        var beforeMoney = await client.CallJsonAsync("get_balances");
+        Assert.Equal(0m, beforeMoney.EnumerateArray().Single(o => o.GetProperty("walletId").GetInt64() == walletId)
+                                    .GetProperty("balance").GetDecimal());
+
+        await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Internet",
+            dueDate = past,
+            paymentDate = past,
+            dueValue = 100m,
+            paidValue = 100m,
+            status = "Paid",
+            invoiceId,
+        });
+
+        var detail = await client.CallJsonAsync("get_invoice", new { id = invoiceId });
+
+        // The line total is computed and signed by the document: 1 * 120 - 20, payable
+        Assert.Equal(-100m, detail.GetProperty("itemsTotal").GetDecimal());
+        Assert.Equal(-100m, detail.GetProperty("transactionsTotal").GetDecimal());
+        Assert.Single(detail.GetProperty("transactions").EnumerateArray());
+    }
+
+    private static async Task<(long walletId, long expenseId, long incomeId)> setupAsync(McpClient client)
+    {
+        var wallet = await client.CallJsonAsync("save_wallet", new { id = 0, name = "Checking", baseCurrency = "BRL" });
+        var expense = await client.CallJsonAsync("save_category", new { id = 0, name = "Groceries", isExpense = true });
+        var income = await client.CallJsonAsync("save_category", new { id = 0, name = "Salary", isExpense = false });
+
+        return (wallet.GetProperty("id").GetInt64(),
+                expense.GetProperty("id").GetInt64(),
+                income.GetProperty("id").GetInt64());
+    }
+
+    private static async Task<long> payAsync(McpClient client, long walletId, long categoryId, string description, decimal value)
+    {
+        var row = await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId,
+            description,
+            dueDate = past,
+            paymentDate = past,
+            dueValue = value,
+            paidValue = value,
+            status = "Paid",
+        });
+
+        return row.GetProperty("id").GetInt64();
+    }
+}

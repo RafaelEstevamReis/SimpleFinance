@@ -14,6 +14,12 @@ public static class ApiKeyDefaults
     /// </summary>
     public const string HeaderName = "X-Api-Key";
     /// <summary>
+    /// Scheme of the Authorization header the Key is also accepted on. MCP clients commonly
+    /// offer a single 'token' field and send it this way, and the Key is the whole credential
+    /// either way: same value, same account, only another envelope
+    /// </summary>
+    public const string BearerScheme = "Bearer";
+    /// <summary>
     /// Claim holding the account Key of the authenticated request
     /// </summary>
     public const string AccountKeyClaim = "account_key";

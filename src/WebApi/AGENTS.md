@@ -46,12 +46,55 @@ graph LR
 1. `POST /api/account` (anonymous) → returns a **Key** (GUID). It is shown **once** and cannot be
    recovered. Whoever holds it has full access to that person's finances. Store it before doing
    anything else.
-2. Send it on every other call: header **`X-Api-Key: <guid>`**.
+2. Send it on every other call: header **`X-Api-Key: <guid>`**, or
+   **`Authorization: Bearer <guid>`** — same Key, same account, whichever envelope your client offers.
 3. The finance database is created lazily, on the first call that touches finance data.
    `GET /api/account/database` reports the file, its size and the last backup.
 
 One account = one isolated SQLite database. Accounts cannot see each other. Anything that is not
 `/api/hello` or `POST /api/account` answers `401` without a valid Key.
+
+## Two ways in: REST and MCP
+
+Everything below describes the HTTP surface. The same account, the same database and the same rules
+are also exposed as an **MCP server over Streamable HTTP at `POST /mcp`**, authenticated with the very
+same Key on either header. It is not a mirror of the endpoints: it is the operations an agent
+actually performs, so a few cuts this document tells you to compose by hand are tools of their own.
+
+| Tool | What it is |
+|---|---|
+| `get_reference_data` | wallets + categories + people in one call |
+| `get_balances` | every wallet's balance; with `atDate` it is the projection |
+| `get_cleared_balance` | what has actually cleared on one wallet |
+| `search_transactions` | the window plus the three composing ids, capped at 300 rows |
+| `list_overdue` | the unpaid rows the projection ignores, already filtered |
+| `summarize_transactions` | totals by category, wallet, counterparty or month, computed on the server |
+| `get_transaction`, `save_transaction` | read one row, create (`id: 0`) or replace one |
+| `settle_transaction` | mark one row paid, on its due date or today |
+| `create_transfer`, `get_transfer`, `update_transfer` | the linked pair |
+| `save_wallet`, `save_category`, `save_person` | create (`id: 0`) or replace |
+| `search_invoices`, `get_invoice`, `save_invoice` | documents; `get_invoice` brings lines and linked money |
+| `save_invoice_items`, `delete_invoice_item`, `set_invoices_cancelled` | lines, and hiding a document |
+| `parse_statement` | OFX/MT940 from base64, stores nothing |
+| `get_record_history` | the change log of one record |
+
+What differs from the HTTP surface, and why:
+
+- **Searches are capped at 300 rows** and say so when they cut. The HTTP API has no pagination on
+  purpose; a tool answer is read into a context window, so ask `summarize_transactions` for totals
+  and keep searches narrow.
+- **`summarize_transactions` has no endpoint.** It sums `effectiveValue` per group, always excluding
+  `Reversed` rows and — unless you ask otherwise — transfer legs, and every group carries its own
+  currency, because two currencies are never summed.
+- **`settle_transaction` is the sanctioned shortcut**: `OnDueDate` keeps the expense on the month it
+  belongs to, `Today` moves the cash to now. A different amount (interest, discount, partial) is a
+  full `save_transaction`.
+- **The `finance://guide` resource is this document.** Read it before planning anything non-trivial.
+- **No `DELETE` of anything that is money**, same as here. `delete_invoice_item` is the only delete.
+- Writes of one account are serialized, so parallel tool calls on the same person do not race.
+
+Not exposed over MCP: account creation (`POST /api/account` is how a Key is born), preferences, and
+scenarios. Everything else in this document applies word for word — the tools call the same library.
 
 ## Money rules you cannot fight
 

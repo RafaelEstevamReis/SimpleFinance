@@ -22,12 +22,23 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
 		<PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
 		<PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<ProjectReference Include="..\Simple.Finance\Simple.Finance.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Served as the 'finance://guide' MCP resource, so agents read the repository's own text -->
+		<EmbeddedResource Include="AGENTS.md" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The MCP wiring is composed by Program.cs and exercised by the test host -->
+		<InternalsVisibleTo Include="WebApiTests" />
 	</ItemGroup>
 
 </Project>
