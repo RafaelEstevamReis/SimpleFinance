@@ -8,8 +8,8 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 {
     [McpServerTool(Name = "search_invoices", Title = "Search invoices", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Documents issued on a window, the window applying to 'issueDate' — the accrual date, while
-        a transaction's payment date is the cash one. The cuts are optional and compose with AND.
+        Documents on an 'issueDate' window — the accrual date, while a transaction's payment date is the
+        cash one. The cuts compose with AND.
         """)]
     public InvoiceResponse[] SearchInvoices(ClaimsPrincipal? user,
         DateTime start,
@@ -21,10 +21,9 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 
     [McpServerTool(Name = "get_invoice", Title = "A document with its lines and its money", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        One document, its lines and the transactions linked to it. Three totals come back and they
-        are allowed to disagree: the header's 'totalValue' is typed by whoever created it, the
-        items' total is computed per line, and the transactions' total is the only one that is
-        money. Nothing reconciles them.
+        One document with its lines and the transactions linked to it. Three totals that may disagree:
+        the typed header, the computed lines, and the transactions — only the last is money, and nothing
+        reconciles them.
         """)]
     public InvoiceDetailResult GetInvoice(ClaimsPrincipal? user, long id)
     {
@@ -45,11 +44,10 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 
     [McpServerTool(Name = "save_invoice", Title = "Create or replace a document", Destructive = false, OpenWorld = false)]
     [Description("""
-        Creates a document when 'id' is 0, or replaces it entirely. Here — and only here — YOU send
-        the sign: 'totalValue' negative is a document to pay, positive one to receive, zero is
-        refused, and the sign is frozen after creation. A document has no wallet and no category,
-        and registering one moves no money: create the transactions too, with 'invoiceId' pointing
-        here, or no balance changes. 'number' may be empty, since a Draft has no number yet.
+        Creates (id 0) or replaces a document. Here YOU send the sign: 'totalValue' negative to pay,
+        positive to receive, never zero, and frozen after creation. A document has no wallet and no
+        category and moves no money — create the transactions with 'invoiceId' too. 'number' may be
+        empty on a Draft.
         """)]
     public InvoiceResponse SaveInvoice(ClaimsPrincipal? user,
         [Description("0 creates a new document, an existing id replaces it")] long id,
@@ -101,12 +99,10 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 
     [McpServerTool(Name = "save_invoice_items", Title = "Add or replace lines of a document", Destructive = false, OpenWorld = false)]
     [Description("""
-        Writes many lines at once: each entry with 'id' 0 is created, an existing id is replaced.
-        Do not send a line total — the library computes it as quantity * unitValue - discount and
-        signs it by the document, so a sent value would be discarded; read it back from the answer.
-        'unitValue' must not be zero, a discount larger than the line is refused, and a quantity of
-        zero is legal and means a line removed or reversed. Entries are applied in order, so an
-        invalid one leaves the previous ones stored.
+        Writes lines in bulk (id 0 creates, an existing id replaces). Never send a line total: it is
+        computed as quantity * unitValue - discount and signed by the document. 'unitValue' must not be
+        zero, a discount past the line is refused, and quantity 0 means a line removed. Applied in
+        order.
         """)]
     public InvoiceItemResponse[] SaveInvoiceItems(ClaimsPrincipal? user, long invoiceId, InvoiceItemBulkRequest[] items)
         => Write(user, manager =>
@@ -121,9 +117,8 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 
     [McpServerTool(Name = "delete_invoice_item", Title = "Delete one line of a document", Destructive = true, OpenWorld = false)]
     [Description("""
-        Really deletes one line, with no way back. It is the only delete in this service: a line is
-        edited and not audited, while the document itself can only ever be hidden. To record that a
-        line was reversed rather than mistyped, set its quantity to 0 instead.
+        Really deletes one line, with no way back — a line is edited, not audited. To record that it was
+        reversed instead, set its quantity to 0.
         """)]
     public string DeleteInvoiceItem(ClaimsPrincipal? user, long invoiceId, long itemId)
         => Write(user, manager =>
@@ -142,10 +137,8 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
 
     [McpServerTool(Name = "set_invoices_cancelled", Title = "Hide or restore documents", Destructive = false, OpenWorld = false)]
     [Description("""
-        Writes only 'isCancelled' on the documents given, leaving every other field alone. There is
-        no way to delete a document: cancelling hides it and preserves the status it was on, which
-        is why cancellation is a flag and not a status value. The transactions that settled it are
-        untouched — cancel those by setting them Reversed.
+        Writes only 'isCancelled': it hides the documents and preserves the status they were on. There
+        is no delete for a document, and the transactions that settled it are untouched.
         """)]
     public string SetInvoicesCancelled(ClaimsPrincipal? user, long[] ids, bool cancelled)
         => Write(user, manager =>

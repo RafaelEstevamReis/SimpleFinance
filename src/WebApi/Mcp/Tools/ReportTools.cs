@@ -21,13 +21,9 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
     [McpServerTool(Name = "get_overview", Title = "Where the money is right now", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        The first screen in one call: every wallet with its committed balance (every paid row,
-        whatever its date — on a credit card this is the whole debt) and its projected balance at
-        the end of the window, plus the two piles that need a decision. 'overdue' is unpaid and past
-        due and is in NO balance here: the projection assumes those did not happen, so show that
-        pile beside the numbers and never add it into them. 'upcoming' is what falls due inside the
-        window, which is exactly what the projection does count. Totals are per currency, because
-        nothing converts anything.
+        The first screen in one call: committed and projected balance per wallet, plus the two piles
+        that need a decision. 'overdue' is in NO balance here — the projection assumes those did not
+        happen — so show it beside the numbers, never added. Totals are per currency.
         """)]
     public OverviewResult GetOverview(ClaimsPrincipal? user,
         [Description("How far ahead to project, in days")] int aheadDays = 30)
@@ -67,12 +63,11 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
     [McpServerTool(Name = "get_wallet_statement", Title = "A wallet's statement with a running balance", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        One wallet over a window, oldest first, with the balance after every row. The opening figure
-        is the real balance the wallet carried into the window, which is what makes the running
-        figure a Balance — a running total seeded at zero is only a Net, and a Net presented as a
-        balance is wrong. Rows are placed by their effective date (paid rows by payment date, the
-        rest by due date), so this is the timeline view. Reversed rows are listed for the record
-        with 'counted' false: they move no balance. Send UTC dates.
+        One wallet over a window, oldest first, with the balance after each row and opened with the real
+        balance carried in — that is what makes it a Balance and not a Net. Reversed rows are listed
+        with 'counted' false. Unpaid rows, overdue included, DO move this running figure, so its closing
+        balance may disagree with get_balances: a ledger counts what a projection ignores, by design.
+        UTC.
         """)]
     public WalletStatementResult GetWalletStatement(ClaimsPrincipal? user, long walletId, DateTime start, DateTime end)
     {
@@ -124,12 +119,9 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
     [McpServerTool(Name = "get_category_matrix", Title = "Category by month over a year", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Twelve columns per category, built to be useful in March and not only in December: it counts
-        what was paid AND what is still ahead unpaid, and leaves out what is overdue — a due date
-        that passed with no money moving is treated as an event that did not happen. Transfers are
-        out too (moving money between your own wallets is not spending), and so are reversed rows.
-        Every line carries its currency and a category whose rows sit on two currencies appears
-        twice: nothing is converted and no column mixes them.
+        Category by month over a year: counts what was paid AND what is still ahead unpaid, drops
+        overdue unpaid, transfer legs and reversed rows. One line per category and currency, since
+        nothing is converted.
         """)]
     public CategoryMatrixResult GetCategoryMatrix(ClaimsPrincipal? user,
         int year,
@@ -195,13 +187,9 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
     [McpServerTool(Name = "get_card_invoice", Title = "What a card charged in a closing window", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Everything a card wallet actually charged between two dates, and the amount that settles it.
-        The window is the one the invoice COVERS — its closing window, not its due date — and only
-        rows whose payment date falls in it are counted, which on a correctly fed card is every
-        purchase of that period, future installments included only when their own month arrives.
-        Settle it with an internal transfer of 'transferValue' from the paying wallet to the card,
-        with NO category on either leg: the expense was already categorised at purchase, so a
-        categorised payment counts the same money twice. Send UTC dates.
+        What a card charged between two dates — the window the invoice COVERS, not its due date — and
+        'transferValue', the amount that settles it. Pay it with a transfer carrying NO category on
+        either leg. UTC.
         """)]
     public CardInvoiceResult GetCardInvoice(ClaimsPrincipal? user, long walletId, DateTime start, DateTime end)
     {

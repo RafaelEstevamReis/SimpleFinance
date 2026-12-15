@@ -15,12 +15,9 @@ public class ChangeLogTools(ManagerCache managers, AccountWriteLock locks) : Acc
 
     [McpServerTool(Name = "search_changelog", Title = "What changed in a period", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Every write made in a window, oldest first, each entry carrying the fields it touched.
-        This is auditing and not money: it answers "what did I touch yesterday?" and "when did this
-        amount change?", never "how much do I have". 'isCreation' marks the row's birth and the
-        literal string '[NL]' means there was no value. Timestamps have second granularity, so two
-        writes inside the same second collapse into one entry. Wallets, categories, people and
-        transactions are logged; invoices and scenarios are not. Send UTC dates.
+        Every write in a window, oldest first, with the fields each one touched. This is auditing, not
+        money. '[NL]' means there was no value; two writes inside the same second are one entry.
+        Invoices and scenarios are not logged. At most 200 entries. UTC.
         """)]
     public ChangeLogSearchResult SearchChangeLog(ClaimsPrincipal? user,
         DateTime start,
@@ -47,11 +44,9 @@ public class ChangeLogTools(ManagerCache managers, AccountWriteLock locks) : Acc
 
     [McpServerTool(Name = "get_record_history", Title = "Audit trail of one record", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Every write made to one wallet, category, person or transaction, oldest first, field by
-        field. It is written by the library itself and cannot be edited. '[NL]' means there was no
-        value, and timestamps have second granularity, so two writes inside the same second are
-        one entry. Invoices and scenarios keep no history: their 'created' and 'changed' are the
-        whole trace.
+        Every write made to one wallet, category, person or transaction, oldest first, field by field.
+        '[NL]' means there was no value and timestamps are second-granular. Invoices and scenarios keep
+        no history.
         """)]
     public ChangeLogEntryResponse[] GetRecordHistory(ClaimsPrincipal? user, ChangeLogTable table, long id)
     {

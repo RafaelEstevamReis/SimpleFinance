@@ -8,10 +8,9 @@ public class ReferenceTools(ManagerCache managers, AccountWriteLock locks) : Acc
 {
     [McpServerTool(Name = "get_reference_data", Title = "Wallets, categories and people", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Every wallet, category and person of the account, in one answer. Call it before writing
-        anything: a transaction needs a wallet id and a category id, and the category is what
-        decides the sign. Deleted ones are included and flagged with 'isDeleted' — nothing
-        filters by it, you decide whether to show them.
+        Every wallet, category and person in one call. Call it before writing: a transaction needs a
+        wallet and a category, and the category is what decides the sign. Deleted ones come too,
+        flagged; nothing filters by that.
         """)]
     public ReferenceDataResult GetReferenceData(ClaimsPrincipal? user)
     {
@@ -27,10 +26,9 @@ public class ReferenceTools(ManagerCache managers, AccountWriteLock locks) : Acc
 
     [McpServerTool(Name = "save_wallet", Title = "Create or replace a wallet", Destructive = false, OpenWorld = false)]
     [Description("""
-        Creates a wallet when 'id' is 0, or replaces that wallet entirely. A wallet is where money
-        sits: a checking account, cash, a broker — and a credit card, which must be its own wallet
-        so each purchase keeps its date and its category. 'baseCurrency' is the currency of
-        everything inside it and every transaction must match it.
+        Creates a wallet (id 0) or replaces it entirely. 'baseCurrency' rules everything inside it and
+        every transaction must match. A credit card must be its own wallet: finance://guide/debit-and-
+        credit-card.
         """)]
     public WalletResponse SaveWallet(ClaimsPrincipal? user,
         [Description("0 creates a new wallet, an existing id replaces it")] long id,
@@ -56,10 +54,9 @@ public class ReferenceTools(ManagerCache managers, AccountWriteLock locks) : Acc
 
     [McpServerTool(Name = "save_category", Title = "Create or replace a category", Destructive = false, OpenWorld = false)]
     [Description("""
-        Creates a category when 'id' is 0, or replaces that category entirely. 'isExpense' is the
-        single source of the sign of every transaction using it, and it can never be changed after
-        creation — create another category instead. 'monthlyBudget' is a limit and not money, so it
-        stays positive even on an expense category, and 0 means none.
+        Creates a category (id 0) or replaces it entirely. 'isExpense' is the single source of the sign
+        and can NEVER change after creation — create another category instead. 'monthlyBudget' is a
+        limit, not money: positive even here, 0 means none.
         """)]
     public CategoryResponse SaveCategory(ClaimsPrincipal? user,
         [Description("0 creates a new category, an existing id replaces it")] long id,
@@ -85,8 +82,8 @@ public class ReferenceTools(ManagerCache managers, AccountWriteLock locks) : Acc
 
     [McpServerTool(Name = "save_person", Title = "Create or replace a counterparty", Destructive = false, OpenWorld = false)]
     [Description("""
-        Creates a counterparty when 'id' is 0, or replaces that one entirely: an employer, a
-        landlord, a market, a friend. Counterparties are optional on a transaction.
+        Creates a counterparty (id 0) or replaces it entirely: employer, landlord, market, a friend.
+        Optional on a transaction.
         """)]
     public PersonResponse SavePerson(ClaimsPrincipal? user,
         [Description("0 creates a new person, an existing id replaces it")] long id,

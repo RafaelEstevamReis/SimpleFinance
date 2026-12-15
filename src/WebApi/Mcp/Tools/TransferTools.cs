@@ -8,12 +8,10 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
 {
     [McpServerTool(Name = "create_transfer", Title = "Move money between two wallets", Destructive = false, OpenWorld = false)]
     [Description("""
-        Writes both legs at once: negative on the source wallet, positive on the destination,
-        cross-linked. Never express a transfer as two separate transactions. Send the categories
-        as 0 when the movement is internal — paying a credit card invoice is exactly this case,
-        and a categorised leg would count the expense twice and inflate income on the other side.
-        When you do send categories, the source one must be an expense and the destination one
-        must not. 'value' is always positive.
+        Writes both legs at once: negative on the source wallet, positive on the destination. Never
+        express a transfer as two transactions. Send both categories as 0 for an internal move — paying
+        a card invoice is exactly that, and a categorised leg counts the expense twice. Otherwise the
+        source category must be an expense and the destination must not. 'value' is positive.
         """)]
     public TransferResponse CreateTransfer(ClaimsPrincipal? user,
         long sourceWalletId,
@@ -49,9 +47,9 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
 
     [McpServerTool(Name = "update_transfer", Title = "Edit both legs of a transfer", Destructive = false, OpenWorld = false)]
     [Description("""
-        Rewrites both legs at once, found by the id of either one. This is the only way to edit a
-        transfer: save_transaction refuses a leg, because writing one side alone would leave the
-        pair disagreeing with itself. Send the values positive, each leg keeps its own sign.
+        Rewrites both legs at once, by the id of either one. It is the only way to edit a transfer:
+        save_transaction refuses a leg, because writing one side alone leaves the pair disagreeing.
+        Values positive; each leg keeps its sign.
         """)]
     public TransferResponse UpdateTransfer(ClaimsPrincipal? user,
         [Description("Id of either leg")] long id,

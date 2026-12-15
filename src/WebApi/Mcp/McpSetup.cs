@@ -51,28 +51,53 @@ internal static class McpSetup
                 .WithTools<ChangeLogTools>(McpJson.Options)
                 .WithTools<ImportTools>(McpJson.Options)
                 .WithResources<GuideResource>()
-                .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
+                .WithRequestFilters(filters =>
                 {
                     // The library validates by throwing, and those are the caller's errors, not
                     // server faults. DomainExceptionFilter does this for MVC and never sees an
                     // MCP call: without it the agent would get an opaque failure instead of the
                     // message naming the field it got wrong
-                    try
+                    filters.AddCallToolFilter(next => async (context, cancellationToken) =>
                     {
-                        return await next(context, cancellationToken);
-                    }
-                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotImplementedException)
-                    {
-                        return new CallToolResult
+                        try
                         {
-                            IsError = true,
-                            Content = [new TextContentBlock { Text = ex.Message }],
-                        };
-                    }
-                }));
+                            return await next(context, cancellationToken);
+                        }
+                        catch (Exception ex) when (isDomainError(ex))
+                        {
+                            return new CallToolResult
+                            {
+                                IsError = true,
+                                Content = [new TextContentBlock { Text = ex.Message }],
+                            };
+                        }
+                    });
+
+                    // A resource read has no 'isError' to carry the reason, and anything that is
+                    // not an McpException reaches the caller as 'An error occurred' — so the
+                    // message, which is what says where the list of sections is, is rethrown as one
+                    filters.AddReadResourceFilter(next => async (context, cancellationToken) =>
+                    {
+                        try
+                        {
+                            return await next(context, cancellationToken);
+                        }
+                        catch (Exception ex) when (isDomainError(ex))
+                        {
+                            throw new McpException(ex.Message);
+                        }
+                    });
+                });
 
         return services;
     }
+
+    /// <summary>
+    /// Whether the failure is the caller's doing — a rule of the library or of a tool — and not a
+    /// fault of the service
+    /// </summary>
+    private static bool isDomainError(Exception ex)
+        => ex is ArgumentException or InvalidOperationException or NotImplementedException;
 
     /// <summary>
     /// Maps the endpoint. The authorization fallback policy covers it like every other route,

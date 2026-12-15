@@ -9,15 +9,11 @@ public class ImportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 {
     [McpServerTool(Name = "parse_statement", Title = "Read a bank statement into transactions", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Parses an OFX or MT940 statement and answers the rows it holds, in the very shape
-        save_transaction takes. NOTHING IS STORED: if you do not call save_transaction for a row,
-        it did not happen. Nothing is deduplicated either — every row carries the bank's own
-        'externalIdentifier' (OFX only), so search the wallet over the statement's period first
-        and drop the rows whose id is already there. The two default categories are picked by the
-        sign the bank gave each row and each must sit on its own side of 'isExpense'; send 0 for
-        both to leave the rows uncategorised, and then categorise them before saving, since a
-        transaction with no category is refused. Content is the file itself, base64 encoded,
-        up to 512 KB.
+        Parses an OFX or MT940 statement (base64, up to 512 KB) into rows shaped like save_transaction.
+        NOTHING IS STORED: a row you do not save did not happen, and nothing here deduplicates — pass
+        the rows to find_duplicates first. The two default categories are picked by the sign of each row
+        and each must sit on its own side of 'isExpense'; 0/0 leaves rows uncategorised, and then they
+        must be categorised before saving.
         """)]
     public StatementParseResult ParseStatement(ClaimsPrincipal? user,
         StatementFormat format,
@@ -62,14 +58,10 @@ public class ImportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
 
     [McpServerTool(Name = "find_duplicates", Title = "Which parsed rows are already in", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Sorts the rows of a parsed statement into three piles before anything is written: new, already
-        stored, and repeated inside the batch itself (two statements with overlapping ranges carry the
-        same movement twice). Nothing in this service deduplicates, and posting a row twice creates
-        two expenses that no report will ever tell apart — so run this between parse_statement and
-        save_transaction, and create only the rows that came back 'New'. The match is the bank's own
-        'externalIdentifier' when the format carries one, which is exact; otherwise a fingerprint of
-        date, value and description, which is a guess and will flag a genuinely repeated purchase —
-        read the matched transaction before dropping a row on that basis alone.
+        Sorts parsed rows into new, already stored, and repeated inside the batch, before anything is
+        written. The match is the bank's 'externalIdentifier' when there is one (exact) or a fingerprint
+        of date, value and description (a guess: a genuinely repeated purchase will flag). Create only
+        the rows that came back 'New'.
         """)]
     public DuplicateScanResult FindDuplicates(ClaimsPrincipal? user,
         [Description("Wallet the rows would be created on")] long walletId,

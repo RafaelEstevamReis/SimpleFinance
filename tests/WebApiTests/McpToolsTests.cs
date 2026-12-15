@@ -16,15 +16,39 @@ public class McpToolsTests(McpTestHost host)
     private static readonly DateTime past = new(2026, 3, 10, 0, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public async Task The_guide_is_served_as_a_resource()
+    public async Task The_guide_is_indexed_and_read_one_section_at_a_time()
     {
         await using var client = await host.ConnectAsync(host.NewAccount());
 
-        var guide = await client.ReadResourceAsync(new Uri("finance://guide"), cancellationToken: TestContext.Current.CancellationToken);
-        var text = guide.Contents.OfType<ModelContextProtocol.Protocol.TextResourceContents>().Single().Text;
+        var index = await readAsync(client, "finance://guide");
+
+        // The index is cheap: the intro and where each section lives, not the whole document
+        Assert.Contains("finance://guide/debit-and-credit-card", index);
+        Assert.DoesNotContain("Never quote the cleared balance", index);
 
         // It is the project's own AGENTS.md, embedded: a missing resource would only show up here
-        Assert.Contains("The three dates", text);
+        var card = await readAsync(client, "finance://guide/debit-and-credit-card");
+        Assert.StartsWith("## Debit and credit card", card);
+        Assert.Contains("its own wallet", card);
+        Assert.DoesNotContain("## Invoices", card);
+    }
+
+    [Fact]
+    public async Task An_unknown_guide_section_says_where_the_list_is()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+
+        var failure = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(
+            () => readAsync(client, "finance://guide/credit-cards"));
+
+        Assert.Contains("finance://guide", failure.Message);
+    }
+
+    private static async Task<string> readAsync(McpClient client, string uri)
+    {
+        var resource = await client.ReadResourceAsync(new Uri(uri), cancellationToken: TestContext.Current.CancellationToken);
+
+        return string.Concat(resource.Contents.OfType<ModelContextProtocol.Protocol.TextResourceContents>().Select(o => o.Text));
     }
 
     [Fact]

@@ -14,13 +14,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "search_transactions", Title = "Search transactions", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Transactions on a date window. 'dateType' picks which date rules it: DueDate is the bills
-        view (any status), PaymentDate the cash view (paid rows only), EffectiveDate the timeline
-        (paid by payment date, the rest by due date). The three ids are optional and compose with
-        AND; 0 is a value and selects the rows carrying none of it, so categoryId 0 are the
-        transfer legs. 'order' sorts by that same date and 'limit' keeps the first rows of it —
-        a limit without an order is refused. Send UTC dates. Answers at most 300 rows: when more
-        match, use a narrower window or summarize_transactions instead.
+        Transactions on a window. 'dateType': DueDate is the bills view (any status), PaymentDate the
+        cash view (paid only), EffectiveDate the timeline. The three ids compose with AND, and 0 selects
+        the rows carrying none (categoryId 0 are the transfer legs). 'limit' needs an 'order'. At most
+        300 rows; ask summarize_transactions for totals. UTC.
         """)]
     public TransactionSearchResult SearchTransactions(ClaimsPrincipal? user,
         Manager.SearchTransactionsDate dateType,
@@ -59,10 +56,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "list_overdue", Title = "What is overdue", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Unpaid rows whose due date has already passed, newest first. These are exactly the rows
-        the projection of get_balances ignores, so they are reported beside a projected number and
-        never folded into it: each one needs a decision — pay it, chase it, or move its due date
-        forward, which is what puts it back in the forecast.
+        Unpaid rows whose due date has passed, newest first — exactly the rows the projection ignores.
+        Report them beside a projected number, never inside it; each one needs a decision.
         """)]
     public TransactionSearchResult ListOverdue(ClaimsPrincipal? user,
         [Description("Omit for every wallet")] long? walletId = null)
@@ -78,11 +73,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "summarize_transactions", Title = "Totals by category, wallet, counterparty or month", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Adds up a window on the server and answers one line per group, so a year of rows never has
-        to travel. Totals keep the rows' own sign (expenses negative, income positive) and every
-        group carries its currency, because two currencies are never summed. Reversed rows are
-        always excluded; transfer legs are excluded unless 'includeTransfers' is set, since moving
-        money between your own wallets is not spending.
+        Totals per group computed on the server, so a year of rows never travels to be added up. Keeps
+        the rows' own sign, one group per currency, always excluding reversed rows and — unless you ask
+        — transfer legs.
         """)]
     public TransactionSummaryResult SummarizeTransactions(ClaimsPrincipal? user,
         SummaryGroupBy groupBy,
@@ -131,13 +124,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "save_transaction", Title = "Create or replace a transaction", Destructive = false, OpenWorld = false)]
     [Description("""
-        Creates a transaction when 'id' is 0, or replaces that one entirely — it is a replacement
-        and not a patch, so send back every field you want to keep. Send values POSITIVE: the sign
-        comes from the category, which must not be 0. A bill to pay later is Unpaid with its real
-        due date; something already paid carries the same date and value on both pairs. A credit
-        card purchase goes on the card's own wallet, dated when it happened, already Paid, one
-        call per installment. Money moving between two of your wallets is not this tool — use
-        create_transfer. Nothing is deduplicated: calling this twice creates two rows.
+        Creates (id 0) or REPLACES a transaction entirely: send back every field you want to keep.
+        Values go positive, the category forces the sign and must not be 0. A card purchase goes on the
+        card's own wallet, dated when it happened, already paid — one row per installment, or use
+        create_installments. Money between your own wallets is create_transfer. Nothing is deduplicated.
         """)]
     public TransactionResponse SaveTransaction(ClaimsPrincipal? user,
         [Description("0 creates a new transaction, an existing id replaces it")] long id,
@@ -183,10 +173,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "settle_transaction", Title = "Mark a transaction as paid", Destructive = false, OpenWorld = false)]
     [Description("""
-        Settles one row: status becomes Paid and the payment date is written. 'when' is the whole
-        decision — OnDueDate keeps the expense on the month it belongs to (reconciling after the
-        fact), Today moves the cash to now (actually paying it). 'paidValue' defaults to what was
-        owed; send it only when a different amount moved (interest, discount, partial payment).
+        Marks one row paid. 'OnDueDate' keeps the expense in the month it belongs to (reconciling after
+        the fact), 'Today' moves the cash to now. 'paidValue' defaults to what was owed — send it only
+        when a different amount moved.
         """)]
     public TransactionResponse SettleTransaction(ClaimsPrincipal? user,
         long id,
@@ -208,11 +197,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "reverse_transaction", Title = "Undo a movement", Destructive = false, OpenWorld = false)]
     [Description("""
-        Writes only 'status: Reversed', which is the one way to undo a movement: nothing is ever
-        deleted here. A reversed row stops counting in every balance but STAYS in searches, so
-        filter it out when listing. It is not a patch of the amount — if the figure was wrong, edit
-        it; reversing says the movement did not happen. A row that is already reversed is refused,
-        and a transfer leg is refused too: undo the pair through update_transfer.
+        Writes only 'status: Reversed', the one way to undo a movement since nothing is deleted. The row
+        stays in searches but counts in no balance. A row already reversed, or a transfer leg, is
+        refused.
         """)]
     public TransactionResponse ReverseTransaction(ClaimsPrincipal? user, long id)
         => Write(user, manager =>
@@ -231,17 +218,12 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "create_installments", Title = "Materialise a series of movements", Destructive = false, OpenWorld = false)]
     [Description("""
-        Writes a series as what it is: N real rows, one per month from 'firstDueDate', not a
-        recurrence rule. Send EITHER 'totalValue' (split across the rows) OR 'installmentValue'
-        (each row carries it) — never both, never neither — positive, since the category forces the
-        sign. When a total does not divide exactly, the leftover cents go to a single row, first or
-        last as 'remainderOn' says: that is the issuer's convention, so ask the person.
-        'paid' is the other decision: a CARD purchase is already committed and goes in as paid, so
-        its later installments are future-dated and paid — that is what keeps the debt on the card's
-        balance. A parcelled bill that will be paid month by month goes in unpaid.
-        The label travels in the description: Numbered '(3/12)' when the position is the information,
-        Periodic '(Mar/2026)' when the period is — and it is rendered in 'labelCulture', so a
-        person's foreign account reads in its own language.
+        Writes a series as N real rows, one per month from 'firstDueDate'. Send EITHER 'totalValue'
+        (split across them) OR 'installmentValue' — never both, never neither, positive. Leftover cents
+        go to one row, first or last per 'remainderOn': that is the issuer's convention, so ask. 'paid'
+        true for a card purchase (already committed: later rows are future-dated and paid, which keeps
+        the debt on the card), false for a bill to be paid month by month. Label: Numbered '(3/12)' when
+        the position informs, Periodic '(Mar/2026)' when the period does, rendered in 'labelCulture'.
         """)]
     public InstallmentsResult CreateInstallments(ClaimsPrincipal? user,
         long walletId,
@@ -309,13 +291,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "bulk_update_transactions", Title = "Fix a whole selection at once", Destructive = false, OpenWorld = false)]
     [Description("""
-        Rewrites only the fields you send, on every row of the selection — the opposite of
-        save_transaction, which replaces the whole record. This is how a series whose price or due
-        day moved is fixed without opening twelve screens. 'dueDay' moves each row inside its own
-        month (clamped to the month's length, so 31 lands on the 28th in February). 'categoryId' may
-        only move rows between categories of the SAME sign: turning an expense into income would
-        flip every value in the selection. 'settle' pays the rows at their agreed value on their own
-        due date, which keeps each expense in the month it belongs to. Transfer legs are refused.
+        Patches only the fields you send, on every row of the selection — the opposite of
+        save_transaction, which replaces. 'dueDay' moves each row inside its own month, clamped to the
+        month's length. 'categoryId' may only move rows between categories of the SAME sign. 'settle'
+        pays each row at its agreed value on its own due date. Transfer legs are refused.
         """)]
     public BulkUpdateResult BulkUpdateTransactions(ClaimsPrincipal? user,
         long[] ids,
@@ -430,14 +409,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
 
     [McpServerTool(Name = "find_similar", Title = "And the others like this one?", ReadOnly = true, OpenWorld = false)]
     [Description("""
-        Everything like one row, with the date window deliberately dropped: a range is how you
-        browse, and the moment the person asks "and the others?" the range is what stands in the
-        way — they want the history of the thing, not of the month. 'SameBill' is the same category
-        and the same description once the series label is stripped, so 'Rent (3/12)' and
-        'Rent (Mar/2026)' are the same bill and a trend is visible; 'SameCategory' is everything on
-        that category; 'SameCounterparty' is what one person or company has cost, across categories
-        and wallets. The row you pivoted from is not in the answer. Add 'walletId' to narrow a
-        pivot to one account.
+        Everything like one row, with the date window deliberately dropped. 'SameBill' is the same
+        category and the same description once the series label ('(3/12)', '(Mar/2026)') is stripped;
+        'SameCategory' is the whole category; 'SameCounterparty' is what one person or company cost. The
+        row pivoted from is not in the answer.
         """)]
     public TransactionSearchResult FindSimilar(ClaimsPrincipal? user,
         [Description("The transaction to pivot off")] long transactionId,
