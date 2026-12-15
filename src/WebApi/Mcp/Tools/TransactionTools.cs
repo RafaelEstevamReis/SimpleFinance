@@ -206,6 +206,228 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             return TransactionResponse.From(tx);
         });
 
+    [McpServerTool(Name = "reverse_transaction", Title = "Undo a movement", Destructive = false, OpenWorld = false)]
+    [Description("""
+        Writes only 'status: Reversed', which is the one way to undo a movement: nothing is ever
+        deleted here. A reversed row stops counting in every balance but STAYS in searches, so
+        filter it out when listing. It is not a patch of the amount — if the figure was wrong, edit
+        it; reversing says the movement did not happen. A row that is already reversed is refused,
+        and a transfer leg is refused too: undo the pair through update_transfer.
+        """)]
+    public TransactionResponse ReverseTransaction(ClaimsPrincipal? user, long id)
+        => Write(user, manager =>
+        {
+            var tx = notATransfer(find(manager, id));
+            if (tx.Status == Tables.Transac.PaymentStatus.Reversed)
+            {
+                throw new InvalidOperationException($"Transaction {id} is already reversed");
+            }
+
+            tx.Status = Tables.Transac.PaymentStatus.Reversed;
+            manager.CreateUpdateTransaction(tx);
+
+            return TransactionResponse.From(tx);
+        });
+
+    [McpServerTool(Name = "create_installments", Title = "Materialise a series of movements", Destructive = false, OpenWorld = false)]
+    [Description("""
+        Writes a series as what it is: N real rows, one per month from 'firstDueDate', not a
+        recurrence rule. Send EITHER 'totalValue' (split across the rows) OR 'installmentValue'
+        (each row carries it) — never both, never neither — positive, since the category forces the
+        sign. When a total does not divide exactly, the leftover cents go to a single row, first or
+        last as 'remainderOn' says: that is the issuer's convention, so ask the person.
+        'paid' is the other decision: a CARD purchase is already committed and goes in as paid, so
+        its later installments are future-dated and paid — that is what keeps the debt on the card's
+        balance. A parcelled bill that will be paid month by month goes in unpaid.
+        The label travels in the description: Numbered '(3/12)' when the position is the information,
+        Periodic '(Mar/2026)' when the period is — and it is rendered in 'labelCulture', so a
+        person's foreign account reads in its own language.
+        """)]
+    public InstallmentsResult CreateInstallments(ClaimsPrincipal? user,
+        long walletId,
+        [Description("Must not be 0; it forces the sign of every row")] long categoryId,
+        [Description("What the series is, without any counter: the label is appended")] string description,
+        [Description("Due date of the first row, UTC. The others fall on the same day of the next months")] DateTime firstDueDate,
+        [Description("How many rows to write")] int installments,
+        [Description("Whole value of the series, split across the rows. Send this or 'installmentValue'")] decimal? totalValue = null,
+        [Description("Value of each row. Send this or 'totalValue'")] decimal? installmentValue = null,
+        [Description("Which row carries the cents a division leaves over")] RemainderOn remainderOn = RemainderOn.Last,
+        [Description("True for a card purchase (already committed), false for a bill to be paid later")] bool paid = false,
+        InstallmentLabel label = InstallmentLabel.Numbered,
+        [Description("Culture of a Periodic label, such as 'pt-BR'. Empty renders it in English")] string labelCulture = "",
+        [Description("Counterparty of every row, 0 for none")] long counterpartyId = 0,
+        [Description("Document every row settles, 0 for none")] long invoiceId = 0)
+    {
+        if (installments < 1) throw new ArgumentException("'installments' must be at least 1");
+        if (totalValue.HasValue == installmentValue.HasValue)
+        {
+            throw new ArgumentException("Send either 'totalValue' or 'installmentValue', not both and not neither");
+        }
+
+        var culture = cultureOf(labelCulture);
+        var each = installmentValue ?? decimal.Floor(Math.Abs(totalValue!.Value) / installments * 100m) / 100m;
+        if (each == 0) throw new ArgumentException("Each installment must be worth something");
+
+        var remainder = totalValue.HasValue ? Math.Abs(totalValue.Value) - (each * installments) : 0m;
+        var remainderIndex = remainderOn == RemainderOn.First ? 0 : installments - 1;
+
+        var rows = new List<Tables.Transac>(installments);
+        for (var index = 0; index < installments; index++)
+        {
+            var due = firstDueDate.AddMonths(index);
+            var value = each + (index == remainderIndex ? remainder : 0m);
+
+            rows.Add(new TransactionRequest
+            {
+                WalletId = walletId,
+                CategoryId = categoryId,
+                CounterpartyId = counterpartyId,
+                InvoiceId = invoiceId,
+                Description = labelOf(description, label, index, installments, due, culture),
+                Status = paid ? Tables.Transac.PaymentStatus.Paid : Tables.Transac.PaymentStatus.Unpaid,
+                DueDate = due,
+                PaymentDate = due,
+                DueValue = value,
+                PaidValue = paid ? value : 0m,
+            }.ToTable(0));
+        }
+
+        return Write(user, manager =>
+        {
+            manager.CreateUpdateBulkTransaction(rows);
+
+            return new InstallmentsResult
+            {
+                Count = rows.Count,
+                TotalValue = rows.Sum(o => o.DueValue),
+                InstallmentValue = rows[remainderIndex == 0 ? rows.Count - 1 : 0].DueValue,
+                Remainder = remainder,
+                Rows = [.. rows.Select(TransactionResponse.From)],
+            };
+        });
+    }
+
+    [McpServerTool(Name = "bulk_update_transactions", Title = "Fix a whole selection at once", Destructive = false, OpenWorld = false)]
+    [Description("""
+        Rewrites only the fields you send, on every row of the selection — the opposite of
+        save_transaction, which replaces the whole record. This is how a series whose price or due
+        day moved is fixed without opening twelve screens. 'dueDay' moves each row inside its own
+        month (clamped to the month's length, so 31 lands on the 28th in February). 'categoryId' may
+        only move rows between categories of the SAME sign: turning an expense into income would
+        flip every value in the selection. 'settle' pays the rows at their agreed value on their own
+        due date, which keeps each expense in the month it belongs to. Transfer legs are refused.
+        """)]
+    public BulkUpdateResult BulkUpdateTransactions(ClaimsPrincipal? user,
+        long[] ids,
+        [Description("New value for every row, positive. Omit to leave values alone")] decimal? value = null,
+        [Description("Day of the month the due date moves to, 1-31. Omit to leave dates alone")] int? dueDay = null,
+        [Description("New category, which must sit on the same side of 'isExpense'. Omit to leave it")] long? categoryId = null,
+        [Description("True settles every row at its agreed value on its own due date")] bool settle = false)
+    {
+        if (ids.Length == 0) throw new ArgumentException("'ids' must carry at least one transaction");
+        if (dueDay is < 1 or > 31) throw new ArgumentException("'dueDay' must be between 1 and 31");
+        if (value is null && dueDay is null && categoryId is null && !settle)
+        {
+            throw new ArgumentException("Nothing to change: send a value, a dueDay, a categoryId or settle");
+        }
+
+        return Write(user, manager =>
+        {
+            var categories = manager.GetCategories().ToDictionary(o => o.Id);
+            var target = categoryId is null ? null
+                : categories.TryGetValue(categoryId.Value, out var found) ? found
+                : throw new InvalidOperationException($"Invalid Category Id: {categoryId}");
+
+            var rows = new List<Tables.Transac>(ids.Length);
+            foreach (var id in ids)
+            {
+                var tx = notATransfer(find(manager, id));
+
+                if (target is not null)
+                {
+                    var current = categories.TryGetValue(tx.CategoryId, out var old) ? old : null;
+                    if (current is not null && current.IsExpense != target.IsExpense)
+                    {
+                        throw new InvalidOperationException(
+                            $"Transaction {id} cannot move to '{target.Name}': the categories are on opposite sides of 'IsExpense'");
+                    }
+                    tx.CategoryId = target.Id;
+                }
+
+                if (dueDay is not null) tx.DueDate = onDay(tx.DueDate, dueDay.Value);
+                if (value is not null)
+                {
+                    tx.DueValue = value.Value;
+                    if (tx.Status == Tables.Transac.PaymentStatus.Paid) tx.PaidValue = value.Value;
+                }
+                if (settle)
+                {
+                    tx.Status = Tables.Transac.PaymentStatus.Paid;
+                    tx.PaymentDate = tx.DueDate;
+                    tx.PaidValue = tx.DueValue;
+                }
+
+                rows.Add(tx);
+            }
+
+            manager.CreateUpdateBulkTransaction(rows);
+
+            return new BulkUpdateResult
+            {
+                Updated = rows.Count,
+                Applied = string.Join(", ", new[]
+                {
+                    value is null ? null : "value",
+                    dueDay is null ? null : "dueDay",
+                    categoryId is null ? null : "categoryId",
+                    settle ? "settled" : null,
+                }.Where(o => o is not null)),
+                Rows = [.. rows.Select(TransactionResponse.From)],
+            };
+        });
+    }
+
+    /// <summary>
+    /// The description a row of the series carries. The label is what makes the row readable on its
+    /// own in every view, and the form follows the intent: a position when the series ends, a period
+    /// when it just repeats
+    /// </summary>
+    private static string labelOf(string description, InstallmentLabel label, int index, int count, DateTime due, CultureInfo culture)
+        => label switch
+        {
+            InstallmentLabel.Numbered => $"{description} ({index + 1}/{count})",
+            // Some cultures abbreviate with a dot ('fev./2026'); the label reads better without it
+            InstallmentLabel.Periodic => $"{description} ({culture.TextInfo.ToTitleCase(due.ToString("MMM/yyyy", culture)).Replace(".", string.Empty)})",
+            InstallmentLabel.None => description,
+            _ => throw new InvalidOperationException($"Unknown label '{label}'"),
+        };
+
+    /// <summary>
+    /// The culture a periodic label is rendered in. A person may keep a national and a foreign
+    /// account, so this is per call and never a server-wide setting
+    /// </summary>
+    private static CultureInfo cultureOf(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return CultureInfo.InvariantCulture;
+
+        try
+        {
+            return CultureInfo.GetCultureInfo(name);
+        }
+        catch (CultureNotFoundException)
+        {
+            throw new ArgumentException($"'{name}' is not a known culture");
+        }
+    }
+
+    /// <summary>
+    /// The same month, on another day. A day past the end of the month lands on its last one, so
+    /// moving a series to the 31st does not skip February
+    /// </summary>
+    private static DateTime onDay(DateTime date, int day)
+        => new(date.Year, date.Month, Math.Min(day, DateTime.DaysInMonth(date.Year, date.Month)),
+               date.Hour, date.Minute, date.Second, date.Kind);
+
     [McpServerTool(Name = "find_similar", Title = "And the others like this one?", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Everything like one row, with the date window deliberately dropped: a range is how you
