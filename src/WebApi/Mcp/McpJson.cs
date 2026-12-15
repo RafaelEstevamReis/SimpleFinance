@@ -1,9 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp;
 
-using Simple.Finance.WebApi.DataConverters;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 /// <summary>
 /// Serialization of the MCP surface. The options configured on AddControllers do not reach the
 /// MCP server: it marshals tool arguments and results with its own, so the same converters are
@@ -12,8 +8,15 @@ using System.Text.Json.Serialization;
 /// </summary>
 internal static class McpJson
 {
+    /// <summary>
+    /// Serialization options every MCP tool is marshalled with: web defaults plus the UTC date
+    /// converters and enums as names. Frozen, so the same instance is shared by all tools
+    /// </summary>
     public static JsonSerializerOptions Options { get; } = create();
 
+    /// <summary>
+    /// Built once: the web defaults plus the converters the MCP pipeline would otherwise lack
+    /// </summary>
     private static JsonSerializerOptions create()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

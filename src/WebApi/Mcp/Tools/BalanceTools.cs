@@ -1,14 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Security.Claims;
-
 /// <summary>
 /// The three balances. They answer different questions and are allowed to disagree
 /// </summary>

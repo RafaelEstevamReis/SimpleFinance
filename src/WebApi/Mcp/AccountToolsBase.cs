@@ -1,10 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp;
 
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.Auth;
-using System;
-using System.Security.Claims;
-
 /// <summary>
 /// Base for every tool type that works on the finance data of the authenticated account.
 /// It is the MCP counterpart of AccountControllerBase: the SDK hands the authenticated
@@ -30,6 +25,9 @@ public abstract class AccountToolsBase(ManagerCache managers, AccountWriteLock l
         return write(manager);
     }
 
+    /// <summary>
+    /// Account behind the call. There is no tool without one: the Key is the whole credential
+    /// </summary>
     private static Guid keyOf(ClaimsPrincipal? user)
         => (user ?? throw new InvalidOperationException("Request is not authenticated")).GetAccountKey();
 }

@@ -1,36 +1,4 @@
-﻿namespace Simple.Finance.WebApi.DTOs;
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
-/// <summary>
-/// Tables that keep a change history
-/// </summary>
-public enum ChangeLogTable
-{
-    Wallet,
-    Category,
-    Person,
-    Transaction,
-}
-
-/// <summary>
-/// One field that changed on an event
-/// </summary>
-public record ChangeLogFieldChange
-{
-    public string FieldName { get; set; } = string.Empty;
-    /// <summary>
-    /// Value before the change, exactly as stored.
-    /// <see cref="ChangeLogEntryResponse.NoValue"/> means there was none
-    /// </summary>
-    public string OldValue { get; set; } = string.Empty;
-    /// <summary>
-    /// Value after the change, exactly as stored
-    /// </summary>
-    public string NewValue { get; set; } = string.Empty;
-}
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// A single change event: one write, with every field it touched
@@ -42,6 +10,9 @@ public record ChangeLogEntryResponse
     /// </summary>
     public const string NoValue = "[NL]";
 
+    /// <summary>
+    /// Identifies one write event, and is what groups the field changes below together
+    /// </summary>
     public long LogId { get; set; }
     /// <summary>
     /// When the write happened, UTC
@@ -64,6 +35,9 @@ public record ChangeLogEntryResponse
     /// </summary>
     public bool IsCreation { get; set; }
 
+    /// <summary>
+    /// The fields that this one write touched, one entry each. Never empty
+    /// </summary>
     public ChangeLogFieldChange[] Changes { get; set; } = [];
 
     /// <summary>

@@ -1,23 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi.Models;
-using Serilog;
-using Serilog.Events;
-using Simple.Finance.WebApi;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.Auth;
-using Simple.Finance.WebApi.DataConverters;
-using Simple.Finance.WebApi.Filters;
-using Simple.Finance.WebApi.Mcp;
-using System;
-using System.IO;
-using System.Reflection;
-using System.Text.Json.Serialization;
-
-AppPaths.EnsureFolders();
+﻿AppPaths.EnsureFolders();
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)

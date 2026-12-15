@@ -1,14 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Auth;
 
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Simple.Finance.WebApi.AccountManagement;
-using System;
-using System.Security.Claims;
-using System.Text.Encodings.Web;
-using System.Threading.Tasks;
-
 /// <summary>
 /// Authenticates a request by the account Key, sent either on the
 /// <see cref="ApiKeyDefaults.HeaderName"/> header or as an
@@ -17,8 +8,14 @@ using System.Threading.Tasks;
 /// </summary>
 public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
+    /// <summary>
+    /// Where the Keys live: every request is resolved against the management database
+    /// </summary>
     private readonly ManagementDb management;
 
+    /// <summary>
+    /// Takes the management database, the only place where a Key can be resolved into an account
+    /// </summary>
     public ApiKeyAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,
                                        ILoggerFactory logger,
                                        UrlEncoder encoder,
@@ -28,6 +25,11 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
         this.management = management;
     }
 
+    /// <summary>
+    /// Resolves the Key the request carries into the account identity. A request with no Key at
+    /// all is NoResult, leaving the answer to the fallback policy; a Key that is present but
+    /// empty, malformed, unknown or disabled fails. A successful one stamps LastAccess
+    /// </summary>
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var (source, rawKey) = readKey();

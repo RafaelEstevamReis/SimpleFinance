@@ -1,29 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Security.Claims;
-
-/// <summary>
-/// Which date a settlement lands on
-/// </summary>
-public enum SettlementDate
-{
-    /// <summary>
-    /// The row's own due date: reconciling after the fact, the expense stays on its month
-    /// </summary>
-    OnDueDate,
-    /// <summary>
-    /// Now, in UTC: the money is leaving today
-    /// </summary>
-    Today,
-}
-
 /// <summary>
 /// Transactions: the actual money movements, and the totals computed over them
 /// </summary>
@@ -252,6 +228,9 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         return ChangeLogEntryResponse.FromRows(rows);
     }
 
+    /// <summary>
+    /// The row, or the refusal the caller gets when the id points at nothing
+    /// </summary>
     private static Tables.Transac find(Manager manager, long id)
         => manager.GetTransactionById(id) ?? throw new InvalidOperationException($"Invalid Transaction Id: {id}");
 
@@ -263,6 +242,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             ? throw new InvalidOperationException($"Transaction {tx.Id} is a wallet transfer, write it through update_transfer")
             : tx;
 
+    /// <summary>
+    /// Rows shaped into an answer: everything that matched is counted, only the first
+    /// <see cref="maxRows"/> travel, and a cut says so instead of going silent
+    /// </summary>
     private static TransactionSearchResult resultOf(Tables.Transac[] rows) => new()
     {
         Matched = rows.Length,
@@ -273,6 +256,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         Rows = [.. rows.Take(maxRows).Select(TransactionResponse.From)],
     };
 
+    /// <summary>
+    /// What one row groups by. The currency is the wallet's, never the row's, so a group
+    /// is always a single currency and two of them are never summed
+    /// </summary>
     private static (long id, string label, string currency) keyOf(Tables.Transac row,
                                                                  SummaryGroupBy groupBy,
                                                                  Dictionary<long, Tables.Wallet> wallets,
@@ -293,6 +280,10 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         };
     }
 
+    /// <summary>
+    /// Name of a group: the record's own, '(none)' when the rows carry no id, and the bare
+    /// id when the record it points at is gone
+    /// </summary>
     private static string labelOf<T>(Dictionary<long, T> known, long id, Func<T, string> name, string none)
         => id == 0 ? none : known.TryGetValue(id, out var found) ? name(found) : $"({id})";
 }

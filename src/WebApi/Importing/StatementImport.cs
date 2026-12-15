@@ -1,10 +1,5 @@
 namespace Simple.Finance.WebApi.Importing;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-
 /// <summary>
 /// What every statement import needs before it parses anything, shared by the HTTP controller
 /// and the MCP tool. The rules live here once: the importer picks the category by the sign the
@@ -57,6 +52,10 @@ internal static class StatementImport
     public static string[] ReadLines(byte[] bytes)
         => ReadText(bytes).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
 
+    /// <summary>
+    /// Why a default category is unusable, null when it is fine. '0' means none, an unknown id
+    /// is refused, and each category must sit on the side of the rows it will receive
+    /// </summary>
     private static string? checkCategory(Dictionary<long, Tables.Category> categories, long categoryId, string field, bool isExpense)
     {
         if (categoryId == 0) return null;

@@ -1,16 +1,5 @@
 namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.Importers;
-using Simple.Finance.Importers.MT940;
-using Simple.Finance.Importers.OFX;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using Simple.Finance.WebApi.Importing;
-using System.IO;
-using System.Linq;
-
 /// <summary>
 /// Statement import: reads a bank file and answers with the transactions it contains.
 /// Nothing is written to the database and nothing is deduplicated — the parsed rows come
@@ -92,10 +81,19 @@ public class ImportController(ManagerCache managers) : AccountControllerBase(man
         return rejection is null ? null : BadRequest(rejection);
     }
 
+    /// <summary>
+    /// The statement split into the lines a line-oriented parser expects
+    /// </summary>
     private static string[] readLines(IFormFile file) => StatementImport.ReadLines(readBytes(file));
 
+    /// <summary>
+    /// The statement as text, UTF-8 when it is valid and Latin1 when it is not
+    /// </summary>
     private static string readText(IFormFile file) => StatementImport.ReadText(readBytes(file));
 
+    /// <summary>
+    /// The upload in memory: statements are capped at 512 KB, so there is no temp file
+    /// </summary>
     private static byte[] readBytes(IFormFile file)
     {
         using var upload = file.OpenReadStream();

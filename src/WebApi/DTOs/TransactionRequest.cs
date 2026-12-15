@@ -1,15 +1,4 @@
-﻿namespace Simple.Finance.WebApi.DTOs;
-
-using System;
-
-/// <summary>
-/// Direction a search is sorted in
-/// </summary>
-public enum SearchOrder
-{
-    Asc,
-    Desc,
-}
+namespace Simple.Finance.WebApi.DTOs;
 
 /// <summary>
 /// Transaction to create or update. Transfers between wallets are not created here,
@@ -17,6 +6,9 @@ public enum SearchOrder
 /// </summary>
 public record TransactionRequest
 {
+    /// <summary>
+    /// Wallet the money moves on, and the one whose currency the values must match
+    /// </summary>
     public long WalletId { get; set; }
     /// <summary>
     /// Category, must not be zero. It forces the sign of the values
@@ -32,9 +24,23 @@ public record TransactionRequest
     /// </summary>
     public long InvoiceId { get; set; }
 
+    /// <summary>
+    /// UTC date the movement was planned for: the plan half, paired with DueValue
+    /// </summary>
     public DateTime DueDate { get; set; }
+    /// <summary>
+    /// UTC date the money actually moved: the cash half, paired with PaidValue,
+    /// only meaningful once Status is Paid
+    /// </summary>
     public DateTime PaymentDate { get; set; }
+    /// <summary>
+    /// Text the row is read by, and where a series label such as '(3/12)' lives
+    /// </summary>
     public string Description { get; set; } = string.Empty;
+    /// <summary>
+    /// Chooses which pair the balances use: Unpaid keeps the plan, Paid switches to the cash,
+    /// Reversed stops counting anywhere while the row stays searchable
+    /// </summary>
     public Tables.Transac.PaymentStatus Status { get; set; }
 
     /// <summary>
@@ -49,6 +55,9 @@ public record TransactionRequest
     /// Value actually paid, only meaningful when Status is Paid
     /// </summary>
     public decimal PaidValue { get; set; }
+    /// <summary>
+    /// Free text about how it was paid, null when there is nothing to note
+    /// </summary>
     public string? PaymentDetails { get; set; }
     /// <summary>
     /// The bank's own id for this movement
@@ -104,72 +113,5 @@ public record TransactionRequest
         PaidValue = tx.PaidValue,
         PaymentDetails = tx.PaymentDetails,
         ExternalIdentifier = tx.ExternalIdentifier,
-    };
-}
-
-public record TransactionResponse
-{
-    public long Id { get; set; }
-    public long WalletId { get; set; }
-    public long CategoryId { get; set; }
-    public long CounterpartyId { get; set; }
-    /// <summary>
-    /// Document this movement settles, 0 when there is none
-    /// </summary>
-    public long InvoiceId { get; set; }
-
-    public Tables.Transac.TransactionType Type { get; set; }
-    /// <summary>
-    /// The other leg of a wallet transfer, 0 otherwise
-    /// </summary>
-    public long TypeOtherId { get; set; }
-    public Tables.Transac.PaymentStatus Status { get; set; }
-
-    public DateTime DueDate { get; set; }
-    public DateTime PaymentDate { get; set; }
-    /// <summary>
-    /// PaymentDate when paid, DueDate otherwise
-    /// </summary>
-    public DateTime EffectiveDate { get; set; }
-
-    public string Description { get; set; } = string.Empty;
-    public string PaymentCurrency { get; set; } = string.Empty;
-    public decimal DueValue { get; set; }
-    public decimal PaidValue { get; set; }
-    /// <summary>
-    /// PaidValue when paid, DueValue otherwise
-    /// </summary>
-    public decimal EffectiveValue { get; set; }
-    public string? PaymentDetails { get; set; }
-    /// <summary>
-    /// The bank's own id for this movement, null when there is none
-    /// </summary>
-    public string? ExternalIdentifier { get; set; }
-
-    public DateTime Created { get; set; }
-    public DateTime Changed { get; set; }
-
-    public static TransactionResponse From(Tables.Transac tx) => new()
-    {
-        Id = tx.Id,
-        WalletId = tx.WalletId,
-        CategoryId = tx.CategoryId,
-        CounterpartyId = tx.CounterpartyId,
-        InvoiceId = tx.InvoiceId,
-        Type = tx.Type,
-        TypeOtherId = tx.TypeOtherId,
-        Status = tx.Status,
-        DueDate = tx.DueDate,
-        PaymentDate = tx.PaymentDate,
-        EffectiveDate = tx.EffectiveDate,
-        Description = tx.Description,
-        PaymentCurrency = tx.PaymentCurrency,
-        DueValue = tx.DueValue,
-        PaidValue = tx.PaidValue,
-        EffectiveValue = tx.EffectiveValue,
-        PaymentDetails = tx.PaymentDetails,
-        ExternalIdentifier = tx.ExternalIdentifier,
-        Created = tx.Created,
-        Changed = tx.Changed,
     };
 }

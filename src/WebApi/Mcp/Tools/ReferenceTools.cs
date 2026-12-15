@@ -1,12 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System.ComponentModel;
-using System.Linq;
-using System.Security.Claims;
-
 /// <summary>
 /// Wallets, categories and people: everything a transaction points at
 /// </summary>

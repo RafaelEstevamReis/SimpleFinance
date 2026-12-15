@@ -1,7 +1,5 @@
 namespace Simple.Finance.WebApi.DTOs;
 
-using Microsoft.AspNetCore.Http;
-
 /// <summary>
 /// A statement file to be parsed into transactions. Nothing is stored by the import,
 /// the answer is a list of candidates the client decides what to do with

@@ -365,6 +365,20 @@ semantics; it is not repeated here.
 Match the existing style exactly; it is consistent and deliberate.
 
 - File-scoped `namespace X;` **first**, `using` directives **inside/after** the namespace declaration.
+  In `src/WebApi` there are none: every namespace it uses is declared once in `GlobalUsings.cs` at the
+  project root, and a file that needs a new one adds it there. `ImplicitUsings` stays **disabled**, so
+  that file is the whole list and nothing arrives from the SDK's defaults.
+- In `src/WebApi`, **one type per file and the file is named after the type** — `WalletRequest.cs`,
+  `SearchOrder.cs`, `Account.cs`. There are no `*Dtos.cs` grouping files; the folder is what groups
+  them: `DTOs/` the HTTP contracts, `Mcp/DTOs/` the ones only the tools answer with,
+  `AccountManagement/Tables/` the records of the management database, and an enum lives beside its
+  subject. `AccountManagement.Tables` shadows the library's `Tables` for code inside
+  `AccountManagement` — nothing there touches the finance tables, and nothing new should.
+- A documented file is documented **whole**: once a type carries a `<summary>`, every member of it
+  carries one too, and it says what the value means (`0` is none, which currency, what is computed),
+  never "Gets or sets". Half-documented files are the one thing reviewers reject on sight. MCP tool
+  methods are the exception: their `[Description]` is the documentation, and duplicating it in XML
+  would create a second text to keep in sync.
 - `ImplicitUsings` is **disabled** in `Simple.Finance` — every `using` is explicit.
 - Public members `PascalCase`; private/protected members and locals `camelCase`
   (`saveChangeLog`, `getTableName`, `compress`, `updateWalletTransfer`).

@@ -1,10 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-
 /// <summary>
 /// Transfers between wallets. They are a linked pair of transactions and must
 /// never be created or edited through /api/transactions
@@ -77,6 +72,9 @@ public class TransfersController(ManagerCache managers) : AccountControllerBase(
         return pairOf(Manager.GetTransactionById(id)!);
     }
 
+    /// <summary>
+    /// Both legs of the transfer one leg belongs to, source first
+    /// </summary>
     private TransferResponse pairOf(Tables.Transac oneLeg)
     {
         var (source, destination) = Manager.GetTransferPair(oneLeg);

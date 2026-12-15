@@ -1,11 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System.Linq;
-
 /// <summary>
 /// Counterparties: who the money came from or went to
 /// </summary>
@@ -62,5 +56,8 @@ public class PersonsController(ManagerCache managers) : AccountControllerBase(ma
         return PersonResponse.From(person);
     }
 
+    /// <summary>
+    /// The counterparty, or null when the id is not one of this account's
+    /// </summary>
     private Tables.Person? find(long id) => Manager.GetAllPersons().FirstOrDefault(o => o.Id == id);
 }

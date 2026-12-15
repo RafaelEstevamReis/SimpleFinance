@@ -1,10 +1,5 @@
 namespace Simple.Finance.WebApi.DTOs;
 
-using Microsoft.AspNetCore.Mvc;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-
 /// <summary>
 /// A transaction search: a date window, which date rules it, and the ids that narrow it.
 /// The ids combine — every one sent must match — so 'walletId' plus 'categoryId' is that
@@ -17,8 +12,14 @@ public record TransactionSearchRequest
     /// </summary>
     [FromQuery(Name = "dateType")]
     public Manager.SearchTransactionsDate DateType { get; set; }
+    /// <summary>
+    /// UTC start of the window, applied to whichever date 'dateType' chose
+    /// </summary>
     [FromQuery(Name = "start")]
     public DateTime Start { get; set; }
+    /// <summary>
+    /// UTC end of the window, applied to the same date 'dateType' chose
+    /// </summary>
     [FromQuery(Name = "end")]
     public DateTime End { get; set; }
 

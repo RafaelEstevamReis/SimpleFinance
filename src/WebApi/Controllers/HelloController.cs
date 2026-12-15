@@ -1,12 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Simple.Finance.WebApi.DTOs;
-using System;
-
 /// <summary>
 /// Public endpoints, no Key required
 /// </summary>

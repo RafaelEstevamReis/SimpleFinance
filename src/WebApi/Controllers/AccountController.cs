@@ -1,14 +1,5 @@
 ﻿namespace Simple.Finance.WebApi.Controllers;
 
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System.IO;
-using System.Linq;
-
 /// <summary>
 /// Accounts. Creating one is creating a new Key, and the Key is the only credential
 /// </summary>
@@ -125,8 +116,17 @@ public class AccountController(ManagementDb management, ManagerCache managers, I
         return management.RemovePreference(AccountKey, name) ? NoContent() : NotFound();
     }
 
+    /// <summary>
+    /// A preference name is a setting and not a database: it stays short
+    /// </summary>
     private const int maxNameLength = 50;
+    /// <summary>
+    /// A preference value that grows with the data would start answering 400 one day
+    /// </summary>
     private const int maxValueLength = 512;
+    /// <summary>
+    /// What a rejected name is told, spelling out the whole rule rather than just failing
+    /// </summary>
     private static readonly string invalidNameMessage = $"Preference name must be at most {maxNameLength} characters of 'a'-'z', '0'-'9' and '-'";
 
     /// <summary>

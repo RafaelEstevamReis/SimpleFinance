@@ -1,26 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.Importers;
-using Simple.Finance.Importers.MT940;
-using Simple.Finance.Importers.OFX;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using Simple.Finance.WebApi.Importing;
-using System;
-using System.ComponentModel;
-using System.Linq;
-using System.Security.Claims;
-
-/// <summary>
-/// Statement formats this service parses
-/// </summary>
-public enum StatementFormat
-{
-    Ofx,
-    Mt940,
-}
-
 /// <summary>
 /// Statement import: reads a bank file and answers with the transactions it contains.
 /// Nothing is written and nothing is deduplicated
@@ -81,6 +60,9 @@ public class ImportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         };
     }
 
+    /// <summary>
+    /// Rows of an OFX statement, bank or card, in the XML form and in the older SGML one
+    /// </summary>
     private static TransactionRequest[] fromOfx(byte[] bytes, long walletId, long incomeCategoryId, long expenseCategoryId)
     {
         var ofx = OfxFile.FromXML(StatementImport.ReadText(bytes))
@@ -89,6 +71,9 @@ public class ImportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         return [.. TransactionImporter.FromOFX(ofx, walletId, incomeCategoryId, expenseCategoryId).Select(TransactionRequest.From)];
     }
 
+    /// <summary>
+    /// Rows of an MT940 statement, where a 'D' mark is what makes a value negative
+    /// </summary>
     private static TransactionRequest[] fromMt940(byte[] bytes, long walletId, long incomeCategoryId, long expenseCategoryId)
     {
         var statement = MT940Parser.FromLines(StatementImport.ReadLines(bytes));

@@ -1,15 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp;
 
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Cors.Infrastructure;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
-using ModelContextProtocol.AspNetCore;
-using ModelContextProtocol.Protocol;
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.Mcp.Tools;
-using System;
-
 /// <summary>
 /// The MCP server: the same account, the same Manager and the same library rules as the REST
 /// surface, exposed as tools for agents. It is deliberately not a mirror of the controllers —
@@ -28,6 +18,13 @@ internal static class McpSetup
     /// </summary>
     public const string CorsPolicy = "McpNoBrowser";
 
+    /// <summary>
+    /// Registers the MCP server: the stateless Streamable HTTP transport — nothing is kept
+    /// between calls, every tool starts from the request's account Key — the tool types with
+    /// <see cref="McpJson.Options"/>, the guide resource, and a call filter turning the
+    /// library's validation exceptions into tool errors, since
+    /// <see cref="Filters.DomainExceptionFilter"/> only covers the MVC pipeline
+    /// </summary>
     public static IServiceCollection AddFinanceMcp(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();

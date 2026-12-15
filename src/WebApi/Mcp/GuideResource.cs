@@ -1,12 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp;
 
-using ModelContextProtocol.Server;
-using System;
-using System.ComponentModel;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-
 /// <summary>
 /// The guide for agents running someone's finances, served as a resource.
 /// It is this project's AGENTS.md, embedded so the text an agent reads is the same text the
@@ -15,8 +8,14 @@ using System.Reflection;
 [McpServerResourceType]
 public class GuideResource
 {
+    /// <summary>
+    /// The guide, read out of the assembly once and kept for every later call
+    /// </summary>
     private static readonly Lazy<string> text = new(load);
 
+    /// <summary>
+    /// Serves the embedded AGENTS.md of this project, read from the assembly on first call
+    /// </summary>
     [McpServerResource(UriTemplate = "finance://guide", Name = "finance_guide", Title = "Running someone's finances", MimeType = "text/markdown")]
     [Description("""
         The full guide: the three dates, the three balances, how a credit card is modelled, what
@@ -25,6 +24,9 @@ public class GuideResource
         """)]
     public static string Guide() => text.Value;
 
+    /// <summary>
+    /// This project's AGENTS.md, embedded at build time
+    /// </summary>
     private static string load()
     {
         var assembly = Assembly.GetExecutingAssembly();

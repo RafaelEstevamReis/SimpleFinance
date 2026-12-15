@@ -7,6 +7,11 @@ namespace Simple.Finance.WebApi.Mcp;
 /// </summary>
 internal static class McpInstructions
 {
+    /// <summary>
+    /// The instructions text sent on connection, written for an agent that has only the tool
+    /// schemas: the model, the rules that cannot be fought, the three dates and the three
+    /// balances, and the pointer to the full guide
+    /// </summary>
     public const string Text = """
         You are handling the real money records of one person. Nothing here is reversible by an
         administrator: there is no delete, no undo and no support desk. Prefer asking the person

@@ -1,12 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.ComponentModel;
-using System.Security.Claims;
-
 /// <summary>
 /// Money moving between two wallets, always as a linked pair of transactions
 /// </summary>
@@ -77,6 +70,9 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
             return pairOf(manager, id);
         });
 
+    /// <summary>
+    /// Both legs of the transfer one leg belongs to, source first
+    /// </summary>
     private static TransferResponse pairOf(Manager manager, long oneLegId)
     {
         var (source, destination) = manager.GetTransferPair(transferLeg(manager, oneLegId));
@@ -88,6 +84,10 @@ public class TransferTools(ManagerCache managers, AccountWriteLock locks) : Acco
         };
     }
 
+    /// <summary>
+    /// The row as a transfer leg, refusing anything that is not one: a plain transaction
+    /// has no pair to write
+    /// </summary>
     private static Tables.Transac transferLeg(Manager manager, long id)
     {
         var tx = manager.GetTransactionById(id);

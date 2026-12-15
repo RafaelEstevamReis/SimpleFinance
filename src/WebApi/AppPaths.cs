@@ -1,8 +1,5 @@
 ﻿namespace Simple.Finance.WebApi;
 
-using System;
-using System.IO;
-
 /// <summary>
 /// Every path the application uses, all rooted at the application folder.
 /// Nothing is written outside of it

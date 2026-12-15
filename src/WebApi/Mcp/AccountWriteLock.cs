@@ -1,9 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp;
 
-using System;
-using System.Collections.Concurrent;
-using System.Threading;
-
 /// <summary>
 /// Serializes the writes of one account against each other.
 /// The Manager is synchronous and not thread-safe, and an agent fires tool calls in parallel over
@@ -12,6 +8,10 @@ using System.Threading;
 /// </summary>
 public sealed class AccountWriteLock
 {
+    /// <summary>
+    /// One gate per account, created on first write and kept: an account is a database file,
+    /// and there are few of them
+    /// </summary>
     private readonly ConcurrentDictionary<Guid, SemaphoreSlim> gates = new();
 
     /// <summary>
@@ -25,6 +25,9 @@ public sealed class AccountWriteLock
         return new Token(gate);
     }
 
+    /// <summary>
+    /// The hold on a gate, released when it is disposed
+    /// </summary>
     private sealed class Token(SemaphoreSlim gate) : IDisposable
     {
         private SemaphoreSlim? gate = gate;

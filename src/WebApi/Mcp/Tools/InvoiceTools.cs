@@ -1,13 +1,5 @@
 namespace Simple.Finance.WebApi.Mcp.Tools;
 
-using ModelContextProtocol.Server;
-using Simple.Finance.WebApi.AccountManagement;
-using Simple.Finance.WebApi.DTOs;
-using System;
-using System.ComponentModel;
-using System.Linq;
-using System.Security.Claims;
-
 /// <summary>
 /// Invoices: commercial documents, never money. The money is the transactions that settle them
 /// </summary>
@@ -163,6 +155,9 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
             return $"{ids.Length} invoice(s) set to isCancelled = {cancelled}";
         });
 
+    /// <summary>
+    /// The document, or the refusal the caller gets when the id points at nothing
+    /// </summary>
     private static Tables.Invoice find(Manager manager, long id)
         => manager.GetInvoiceById(id) ?? throw new InvalidOperationException($"Invalid Invoice Id: {id}");
 }
