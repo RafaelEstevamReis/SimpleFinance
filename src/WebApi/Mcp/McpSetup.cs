@@ -40,11 +40,14 @@ internal static class McpSetup
                 // Stateless is what the 2026-07-28 revision expects on the wire, and this server
                 // has nothing to keep between calls: every tool starts from the account's Key
                 .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+                .WithTools<AccountTools>(McpJson.Options)
                 .WithTools<ReferenceTools>(McpJson.Options)
                 .WithTools<BalanceTools>(McpJson.Options)
                 .WithTools<TransactionTools>(McpJson.Options)
                 .WithTools<TransferTools>(McpJson.Options)
                 .WithTools<InvoiceTools>(McpJson.Options)
+                .WithTools<ScenarioTools>(McpJson.Options)
+                .WithTools<ChangeLogTools>(McpJson.Options)
                 .WithTools<ImportTools>(McpJson.Options)
                 .WithResources<GuideResource>()
                 .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>

@@ -129,6 +129,17 @@ public static class McpToolExtensions
     }
 
     /// <summary>
+    /// Calls a tool whose answer is a sentence and not a JSON payload
+    /// </summary>
+    public static async Task<string> CallTextAsync(this McpClient client, string tool, object? arguments = null)
+    {
+        var result = await client.CallToolAsync(tool, argumentsOf(arguments), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.False(result.IsError is true, TextOf(result));
+
+        return TextOf(result);
+    }
+
+    /// <summary>
     /// Calls a tool expecting it to be refused, and answers the message the caller gets
     /// </summary>
     public static async Task<string> CallExpectingErrorAsync(this McpClient client, string tool, object? arguments = null)

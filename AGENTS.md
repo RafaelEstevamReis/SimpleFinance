@@ -325,22 +325,25 @@ Everything it writes lives under the application folder, composed by `AppPaths`:
   (SQLite hands them back as `Unspecified`); enums travel as names.
 - **MCP** (`Mcp/`) — the same account, the same `Manager` and the same library rules served as tools at
   `POST /mcp`, via `ModelContextProtocol.AspNetCore` in **stateless** mode (what the `2026-07-28`
-  revision expects on the wire, and this server keeps nothing between calls). It is deliberately **not**
-  a mirror of the controllers: a tool costs context on every call, so the surface is what an agent
-  performs — `get_reference_data` folds three reads into one, `list_overdue` and `settle_transaction`
-  are recipes this repository's own guide spells out, and `summarize_transactions` has no endpoint at
-  all, because a year of rows would otherwise travel just to be added up. `McpSetup` composes it and
-  `Program.cs` calls `AddFinanceMcp`/`MapFinanceMcp`.
+  revision expects on the wire, and this server keeps nothing between calls). `McpSetup` composes it,
+  `Program.cs` calls `AddFinanceMcp`/`MapFinanceMcp`, and the catalogue of tools is whatever
+  `tools/list` answers — it is not repeated here.
+  - **The surface is not a mirror of the controllers.** A tool costs context on every call, so it
+    exposes the operations an agent performs rather than the CRUD it would have to compose, and the
+    reporting cuts are computed on the server: a year of rows must never travel to be added up.
+    Reads are capped and say when they cut, because the answer lands in a context window.
   - **`AccountToolsBase`** is the MCP counterpart of `AccountControllerBase`: the SDK hands the
     authenticated `ClaimsPrincipal` to the tool and resolving its Key is what creates that account's
     `Manager`. Writes go through `AccountWriteLock`, one gate per account — the `Manager` is
     synchronous and not thread-safe, and an agent is the first caller that fires parallel writes.
-  - **Two things do not cross over from MVC and had to be declared again.** `DomainExceptionFilter`
-    never sees an MCP call, so a request filter turns `ArgumentException`/`InvalidOperationException`/
+    `AccountTools` is the one tool type that also takes `ManagementDb`: the account and its
+    preferences live beside the finance database, not inside it.
+  - **Two MVC mechanisms do not reach this pipeline.** `DomainExceptionFilter` never sees an MCP
+    call, so a request filter turns `ArgumentException`/`InvalidOperationException`/
     `NotImplementedException` into `CallToolResult { IsError = true }` carrying the library's message;
-    and `AddJsonOptions` does not reach the MCP serializer, so `McpJson` re-declares the UTC and enum
-    converters. Without the latter, dates would travel without their `Z` and every window an agent
-    reasons about would silently shift.
+    and `AddJsonOptions` does not reach the MCP serializer, so `McpJson` declares the UTC and enum
+    converters again. Without the latter, dates travel without their `Z` and every window an agent
+    reasons about silently shifts.
   - **`finance://guide`** serves `WebApi/AGENTS.md` itself, embedded; `McpInstructions` is its
     compressed form, sent on connection. A second hand-written copy would drift on the first edit.
   - **CORS is closed on `/mcp`** (`McpNoBrowser`, no origin allowed) while the rest of the API keeps
@@ -353,6 +356,9 @@ Everything it writes lives under the application folder, composed by `AppPaths`:
 - **`Importing/StatementImport`** holds what the upload controller and the MCP tool must agree on:
   the size cap, the UTF-8/Latin1 decoding and the two-default-categories rule. Those rules exist because
   neither caller reaches the `Manager`, so duplicating them would let one side drift.
+- **`AccountManagement/PreferenceRules`** holds the name and size limits of a preference, for the same
+  reason: `AccountController` and `AccountTools` both write the management database directly, and a
+  rule declared twice is a rule that drifts.
 - Namespaces inside `Simple.Finance.WebApi` must never shadow the library's (`Tables`, `Models`,
   `Helpers`): the compiler would bind the nearest one and silently pick the wrong type.
 
@@ -376,9 +382,8 @@ Match the existing style exactly; it is consistent and deliberate.
   `AccountManagement` — nothing there touches the finance tables, and nothing new should.
 - A documented file is documented **whole**: once a type carries a `<summary>`, every member of it
   carries one too, and it says what the value means (`0` is none, which currency, what is computed),
-  never "Gets or sets". Half-documented files are the one thing reviewers reject on sight. MCP tool
-  methods are the exception: their `[Description]` is the documentation, and duplicating it in XML
-  would create a second text to keep in sync.
+  never "Gets or sets". MCP tool methods are the exception: their `[Description]` is the
+  documentation, and duplicating it in XML would create a second text to keep in sync.
 - `ImplicitUsings` is **disabled** in `Simple.Finance` — every `using` is explicit.
 - Public members `PascalCase`; private/protected members and locals `camelCase`
   (`saveChangeLog`, `getTableName`, `compress`, `updateWalletTransfer`).

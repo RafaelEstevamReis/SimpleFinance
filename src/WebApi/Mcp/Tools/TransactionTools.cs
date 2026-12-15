@@ -206,28 +206,6 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             return TransactionResponse.From(tx);
         });
 
-    [McpServerTool(Name = "get_record_history", Title = "Audit trail of one record", ReadOnly = true, OpenWorld = false)]
-    [Description("""
-        Every write made to one wallet, category, person or transaction, oldest first, field by
-        field. It is written by the library itself and cannot be edited. '[NL]' means there was no
-        value, and timestamps have second granularity, so two writes inside the same second are
-        one entry. Invoices keep no history: their 'created' and 'changed' are the whole trace.
-        """)]
-    public ChangeLogEntryResponse[] GetRecordHistory(ClaimsPrincipal? user, ChangeLogTable table, long id)
-    {
-        var manager = Read(user);
-        IEnumerable<Tables.TableLogRegistry> rows = table switch
-        {
-            ChangeLogTable.Wallet => manager.GetLogs<Tables.Wallet>(id),
-            ChangeLogTable.Category => manager.GetLogs<Tables.Category>(id),
-            ChangeLogTable.Person => manager.GetLogs<Tables.Person>(id),
-            ChangeLogTable.Transaction => manager.GetLogs<Tables.Transac>(id),
-            _ => throw new InvalidOperationException($"Unknown table '{table}'"),
-        };
-
-        return ChangeLogEntryResponse.FromRows(rows);
-    }
-
     /// <summary>
     /// The row, or the refusal the caller gets when the id points at nothing
     /// </summary>
