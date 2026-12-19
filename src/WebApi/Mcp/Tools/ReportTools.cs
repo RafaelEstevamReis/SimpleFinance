@@ -188,6 +188,48 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         };
     }
 
+    [McpServerTool(Name = "get_wallet_flow", Title = "Gross movement of a wallet", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        What came IN and what went OUT of one wallet in a window, counted apart and never compensated:
+        100 in and 50 out answers 100 and 50, not 50. The tax figure. Only rows that were actually paid
+        count, on their payment date, at the amount that moved, and the direction is the sign of that
+        amount. Plain movements and transfer legs are separated; the institution reports the sum of the
+        two. All four figures are positive magnitudes, in the wallet's currency. UTC.
+        """)]
+    public WalletFlowResult GetWalletFlow(ClaimsPrincipal? user,
+        [Description("The wallet to measure")] long walletId,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end)
+    {
+        var manager = Read(user);
+        if (!manager.GetWallets().Any(o => o.Id == walletId)) throw new InvalidOperationException($"Invalid Wallet Id: {walletId}");
+
+        // The cash cut is the library's: PaymentDate carries 'AND Status = Paid' in its own SQL,
+        // so an unpaid row never shows up and a reversed one — which did not happen — is gone too
+        var rows = manager.GetTransactionsBy(walletId, null, null, Manager.SearchTransactionsDate.PaymentDate, start, end);
+
+        var flow = new WalletFlowResult();
+        foreach (var row in rows)
+        {
+            var transfer = row.Type == Tables.Transac.TransactionType.WalletTransfer;
+            // The direction is the sign of what moved, never the category: a transfer leg carries no
+            // category at all on an internal move, and it is the half of the movement a statement
+            // reports just like any other credit or debit
+            if (row.PaidValue > 0)
+            {
+                if (transfer) flow.TransferInflow += row.PaidValue;
+                else flow.SimpleInflow += row.PaidValue;
+            }
+            else if (row.PaidValue < 0)
+            {
+                if (transfer) flow.TransferOutflow -= row.PaidValue;
+                else flow.SimpleOutflow -= row.PaidValue;
+            }
+        }
+
+        return flow;
+    }
+
     [McpServerTool(Name = "get_card_invoice", Title = "What a card charged in a closing window", ReadOnly = true, OpenWorld = false)]
     [Description("""
         What a card charged between two dates — the window the invoice COVERS, not its due date — and

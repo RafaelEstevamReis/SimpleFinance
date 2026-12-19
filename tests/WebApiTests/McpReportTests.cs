@@ -249,6 +249,91 @@ public class McpReportTests(McpTestHost host)
         Assert.Equal(1, scan.GetProperty("newCount").GetInt32());
     }
 
+    [Fact]
+    public async Task The_flow_of_a_wallet_counts_both_sides_without_compensating_them()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId) = await setupAsync(client);
+        var incomeId = (await client.CallJsonAsync("save_category", new { id = 0, name = "Salary", isExpense = false }))
+            .GetProperty("id").GetInt64();
+        var savings = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Savings", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var day = new DateTime(2026, 5, 10, 0, 0, 0, DateTimeKind.Utc);
+        await saveAsync(client, walletId, incomeId, "Salary", 100m, day, paid: true);
+        await saveAsync(client, walletId, expenseId, "Market", 50m, day.AddDays(1), paid: true);
+
+        await client.CallJsonAsync("create_transfer", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = savings,
+            description = "Deposit",
+            value = 30m,
+            dueDate = day.AddDays(2),
+            paid = true,
+        });
+        await client.CallJsonAsync("create_transfer", new
+        {
+            sourceWalletId = savings,
+            destinationWalletId = walletId,
+            description = "Withdrawal",
+            value = 10m,
+            dueDate = day.AddDays(3),
+            paid = true,
+        });
+
+        // Paid outside the window, and owed inside it: neither one moved money in this window
+        await saveAsync(client, walletId, incomeId, "Old salary", 900m, day.AddYears(-1), paid: true);
+        await saveAsync(client, walletId, expenseId, "Bill to come", 700m, day.AddDays(4), paid: false);
+
+        var flow = await client.CallJsonAsync("get_wallet_flow", new
+        {
+            walletId,
+            start = day,
+            end = day.AddDays(10),
+        });
+
+        // 100 in and 50 out stays 100 and 50, and the transfer legs are their own two figures
+        Assert.Equal(100m, flow.GetProperty("simpleInflow").GetDecimal());
+        Assert.Equal(50m, flow.GetProperty("simpleOutflow").GetDecimal());
+        Assert.Equal(10m, flow.GetProperty("transferInflow").GetDecimal());
+        Assert.Equal(30m, flow.GetProperty("transferOutflow").GetDecimal());
+    }
+
+    [Fact]
+    public async Task A_reversed_row_moved_nothing_and_leaves_the_flow()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId) = await setupAsync(client);
+        var incomeId = (await client.CallJsonAsync("save_category", new { id = 0, name = "Salary", isExpense = false }))
+            .GetProperty("id").GetInt64();
+
+        var day = new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc);
+        await saveAsync(client, walletId, incomeId, "Salary", 200m, day, paid: true);
+        var wrong = await saveAsync(client, walletId, expenseId, "Wrong charge", 80m, day, paid: true);
+
+        var before = await client.CallJsonAsync("get_wallet_flow", new { walletId, start = day, end = day.AddDays(1) });
+        Assert.Equal(80m, before.GetProperty("simpleOutflow").GetDecimal());
+
+        await client.CallJsonAsync("reverse_transaction", new { id = wrong });
+
+        var after = await client.CallJsonAsync("get_wallet_flow", new { walletId, start = day, end = day.AddDays(1) });
+        Assert.Equal(0m, after.GetProperty("simpleOutflow").GetDecimal());
+        Assert.Equal(200m, after.GetProperty("simpleInflow").GetDecimal());
+    }
+
+    [Fact]
+    public async Task The_flow_of_a_wallet_that_does_not_exist_is_refused()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var day = new DateTime(2026, 6, 15, 0, 0, 0, DateTimeKind.Utc);
+
+        var message = await client.CallExpectingErrorAsync("get_wallet_flow",
+            new { walletId = 9999L, start = day, end = day.AddDays(1) });
+
+        Assert.Contains("Invalid Wallet Id", message);
+    }
+
     private static async Task<(long walletId, long expenseId)> setupAsync(McpClient client)
     {
         var wallet = await client.CallJsonAsync("save_wallet", new { id = 0, name = "Checking", baseCurrency = "BRL" });
