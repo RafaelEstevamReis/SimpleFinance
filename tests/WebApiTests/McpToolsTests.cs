@@ -412,6 +412,67 @@ public class McpToolsTests(McpTestHost host)
         Assert.Single(detail.GetProperty("transactions").EnumerateArray());
     }
 
+    [Fact]
+    public async Task Several_rows_answer_by_id_with_only_the_fields_asked_for()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId, _) = await setupAsync(client);
+        var bread = await payAsync(client, walletId, expenseId, "Bread", 10m);
+        var milk = await payAsync(client, walletId, expenseId, "Milk", 20m);
+
+        var answer = await client.CallJsonAsync("get_transactions", new { ids = new[] { milk, bread, 99999L } });
+
+        Assert.Equal(2, answer.GetProperty("found").GetInt32());
+        Assert.Equal([99999L], answer.GetProperty("missing").EnumerateArray().Select(o => o.GetInt64()).ToArray());
+
+        // The order asked for is the order answered, and 'description' is the stored text with no prefix
+        var rows = answer.GetProperty("rows").EnumerateArray().ToArray();
+        Assert.Equal(milk, rows[0].GetProperty("id").GetInt64());
+        Assert.Equal("Milk", rows[0].GetProperty("description").GetString());
+        Assert.Equal("Paid", rows[0].GetProperty("status").GetString());
+        // Whatever was not asked for is absent from the JSON, not null: that is the whole point
+        Assert.False(rows[0].TryGetProperty("walletId", out _));
+        Assert.False(rows[0].TryGetProperty("dueValue", out _));
+
+        var narrow = await client.CallJsonAsync("get_transactions", new { ids = new[] { bread }, fields = new[] { "Text", "Due" } });
+        var row = narrow.GetProperty("rows").EnumerateArray().Single();
+        Assert.Equal("[Pd] Bread", row.GetProperty("text").GetString());
+        Assert.Equal(-10m, row.GetProperty("dueValue").GetDecimal());
+        Assert.False(row.TryGetProperty("description", out _));
+        Assert.False(row.TryGetProperty("value", out _));
+    }
+
+    [Fact]
+    public async Task Every_parameter_a_client_cannot_type_documents_itself()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Dates are marshalled by UtcDateTimeConverter, and the schema exporter cannot describe a
+        // custom converter: those parameters reach the client with no 'type' at all. A client
+        // renders its usage from this schema, so a typeless parameter with no description either
+        // is invisible or has nothing to show — and a required one then surfaces only as a refused
+        // call, which is exactly how the missing 'dueDate' of update_transfer was discovered
+        var typeless = tools.SelectMany(tool => tool.JsonSchema.TryGetProperty("properties", out var properties)
+                                                    ? properties.EnumerateObject().Select(property => (tool: tool.Name, property))
+                                                    : [])
+                            .Where(o => !o.property.Value.TryGetProperty("type", out _)
+                                     && !o.property.Value.TryGetProperty("enum", out _))
+                            .ToArray();
+
+        // Windows, due dates and payment dates: the surface is full of them, so an empty list here
+        // would mean the schema was not read at all and the assertion below proved nothing
+        Assert.NotEmpty(typeless);
+
+        var undocumented = typeless.Where(o => !o.property.Value.TryGetProperty("description", out var text)
+                                            || string.IsNullOrWhiteSpace(text.GetString()))
+                                   .Select(o => $"{o.tool}.{o.property.Name}")
+                                   .ToArray();
+
+        Assert.Empty(undocumented);
+    }
+
     private static async Task<(long walletId, long expenseId, long incomeId)> setupAsync(McpClient client)
     {
         var wallet = await client.CallJsonAsync("save_wallet", new { id = 0, name = "Checking", baseCurrency = "BRL" });

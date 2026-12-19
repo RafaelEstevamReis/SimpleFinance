@@ -69,7 +69,10 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         balance may disagree with get_balances: a ledger counts what a projection ignores, by design.
         UTC.
         """)]
-    public WalletStatementResult GetWalletStatement(ClaimsPrincipal? user, long walletId, DateTime start, DateTime end)
+    public WalletStatementResult GetWalletStatement(ClaimsPrincipal? user,
+        long walletId,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end)
     {
         var manager = Read(user);
         var wallet = manager.GetWallets().FirstOrDefault(o => o.Id == walletId)
@@ -191,7 +194,10 @@ public class ReportTools(ManagerCache managers, AccountWriteLock locks) : Accoun
         'transferValue', the amount that settles it. Pay it with a transfer carrying NO category on
         either leg. UTC.
         """)]
-    public CardInvoiceResult GetCardInvoice(ClaimsPrincipal? user, long walletId, DateTime start, DateTime end)
+    public CardInvoiceResult GetCardInvoice(ClaimsPrincipal? user,
+        [Description("The card's own wallet")] long walletId,
+        [Description("First day the invoice covers, UTC, included")] DateTime start,
+        [Description("Last day the invoice covers, UTC, included")] DateTime end)
     {
         var manager = Read(user);
         var wallet = manager.GetWallets().FirstOrDefault(o => o.Id == walletId)

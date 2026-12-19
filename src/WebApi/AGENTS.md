@@ -61,7 +61,10 @@ the tools call the same library. What the tool catalogue will not tell you:
   entering one. `dueDate` shows up only when it is **not** the date above — a bill paid late, an
   installment charged before its due day — so a write that moved only the due date still shows its
   work. The full record, with both dates, both values and the counterparty, is what `get_transaction`
-  answers, and it is an edit screen's concern.
+  answers, and it is an edit screen's concern. For several rows at once there is `get_transactions`,
+  which takes the ids and the **field groups** you want and leaves everything else out of the JSON —
+  that is how you verify a batch of writes without paying for a dozen whole records, and its
+  `description` is the raw text, with no prefix on it to confuse with the content.
 - **Reads are capped** and say so when they cut. The HTTP API has no pagination on purpose; a tool
   answer lands in a context window, so keep searches narrow and ask for totals when you want totals.
 - **The server keeps nothing between calls** (stateless by design) except a statement staged for its
@@ -336,7 +339,10 @@ unpaid**. That last inclusion is what makes the report useful in March instead o
 
 **Recurrence is materialisation.** Let a transaction be born as several real, independent rows rather
 than a rule the rest of the system has to expand. They then appear in the projection, the statement
-and the yearly report for free, and June can be edited without touching May. The series identifies
+and the yearly report for free, and June can be edited without touching May. Money that repeats
+between two of the person's own wallets — a card forecast, a monthly deposit into savings — is the
+same doctrine with two legs per month, and it is a series of **transfers**, never of transactions:
+one wallet with a category on each side would count an expense that never left. The series identifies
 itself **in the description**, so the label travels into every view with no extra column:
 
 | Label | Intent | Why |

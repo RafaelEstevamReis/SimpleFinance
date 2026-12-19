@@ -412,3 +412,5 @@ Sample/WebUI/dist/
 Sample/WebUI/[Ll][Oo][Cc][Aa][Ll].md
 Sample/WebUI/tsbuild/
 Sample/WebUI/*.tsbuildinfo
+# Protect databases
+*/data.db

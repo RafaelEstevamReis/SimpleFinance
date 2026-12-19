@@ -122,8 +122,8 @@ public class ScenarioTools(ManagerCache managers, AccountWriteLock locks) : Acco
         real projection, never added into it, and only within one currency. UTC.
         """)]
     public ScenarioItemResponse[] ProjectScenarios(ClaimsPrincipal? user,
-        DateTime start,
-        DateTime end,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end,
         [Description("Omit for every wallet")] long? walletId = null,
         [Description("True for the items that count, false for the complement, omit for all")] bool? isActive = true)
     {

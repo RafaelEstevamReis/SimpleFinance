@@ -54,7 +54,13 @@ internal static class McpInstructions
 
         Lists answer lines, not records: 'date', 'text', 'value'. The state is a prefix on the
         text — '[Pd] ' paid, '[Rv] ' reversed, nothing at all for a bill still to pay, and '◀ '/'▶ '
-        for the two legs of a transfer. get_transaction has the full record when you need it.
+        for the two legs of a transfer. get_transaction has the full record when you need it, and
+        get_transactions reads many by id carrying only the field groups you ask for — that one
+        answers 'description', the text with no prefix, which is what a write is checked against.
+
+        A series is written as real rows and never as a rule: create_installments for N monthly
+        transactions on one wallet, create_transfer_series for N monthly pairs between two of your
+        own wallets. Both label the rows '(3/12)' or '(Mar/2026)'.
 
         A statement is read on the server: import_statement parses it, scans it for duplicates and
         keeps the batch for 20 minutes; commit_import writes it. Never send the same file twice.

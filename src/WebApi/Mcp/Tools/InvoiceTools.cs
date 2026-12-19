@@ -12,8 +12,8 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
         cash one. The cuts compose with AND.
         """)]
     public InvoiceResponse[] SearchInvoices(ClaimsPrincipal? user,
-        DateTime start,
-        DateTime end,
+        [Description("First issue date of the window, UTC, included")] DateTime start,
+        [Description("Last issue date of the window, UTC, included")] DateTime end,
         [Description("Omit for anyone, 0 for the documents with no counterparty")] long? counterpartyId = null,
         Tables.Invoice.InvoiceStatus? status = null,
         [Description("Omit for both, false to hide cancelled documents")] bool? isCancelled = null)
@@ -53,8 +53,8 @@ public class InvoiceTools(ManagerCache managers, AccountWriteLock locks) : Accou
         [Description("0 creates a new document, an existing id replaces it")] long id,
         string name,
         [Description("Signed: negative to pay, positive to receive. Never zero, frozen after creation")] decimal totalValue,
-        DateTime issueDate,
-        DateTime dueDate,
+        [Description("When the document was issued, UTC: the accrual date every invoice search cuts on")] DateTime issueDate,
+        [Description("When the document is owed, UTC")] DateTime dueDate,
         [Description("Currency code of the document. Nothing converts it")] string currency,
         [Description("Counterparty, 0 for none")] long counterpartyId = 0,
         string number = "",

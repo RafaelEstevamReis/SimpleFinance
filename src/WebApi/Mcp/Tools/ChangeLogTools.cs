@@ -20,8 +20,8 @@ public class ChangeLogTools(ManagerCache managers, AccountWriteLock locks) : Acc
         Invoices and scenarios are not logged. At most 200 entries. UTC.
         """)]
     public ChangeLogSearchResult SearchChangeLog(ClaimsPrincipal? user,
-        DateTime start,
-        DateTime end,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end,
         [Description("Author of the change, when something stamps one. Omit for every author")] long? externalId = null)
     {
         var manager = Read(user);

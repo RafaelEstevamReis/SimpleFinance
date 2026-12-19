@@ -237,6 +237,76 @@ public class McpWriteTests(McpTestHost host)
         Assert.Contains("not both", message);
     }
 
+    [Fact]
+    public async Task A_transfer_series_writes_one_linked_pair_per_month_and_splits_the_total()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, _) = await setupAsync(client);
+        var savings = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Savings", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var series = await client.CallJsonAsync("create_transfer_series", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = savings,
+            description = "Card forecast",
+            firstDueDate = past,
+            months = 3,
+            totalValue = 100m,
+            label = "Periodic",
+            labelCulture = "pt-BR",
+        });
+
+        var pairs = series.GetProperty("pairs").EnumerateArray().ToArray();
+        Assert.Equal(3, pairs.Length);
+        // A transfer has no sign of its own: the series moves magnitudes and the legs carry the sign
+        Assert.Equal([33.33m, 33.33m, 33.34m], pairs.Select(o => o.GetProperty("value").GetDecimal()).ToArray());
+        Assert.Equal(100m, series.GetProperty("totalValue").GetDecimal());
+        Assert.Equal("Card forecast (Mar/2026)", pairs[0].GetProperty("description").GetString());
+        Assert.Equal(past.AddMonths(2), pairs[2].GetProperty("date").GetDateTime().ToUniversalTime());
+
+        // Every month is a real pair, cross-linked, with the money leaving one wallet and entering the other
+        var pair = await client.CallJsonAsync("get_transfer", new { id = pairs[0].GetProperty("destinationId").GetInt64() });
+        Assert.Equal(pairs[0].GetProperty("sourceId").GetInt64(), pair.GetProperty("source").GetProperty("id").GetInt64());
+        Assert.Equal(-33.33m, pair.GetProperty("source").GetProperty("value").GetDecimal());
+        Assert.Equal(33.33m, pair.GetProperty("destination").GetProperty("value").GetDecimal());
+
+        // A forecast is not money yet: nothing is paid, so no balance moved
+        var legs = await client.CallJsonAsync("get_transactions", new
+        {
+            ids = pairs.Select(o => o.GetProperty("sourceId").GetInt64()).ToArray(),
+            fields = new[] { "Status" },
+        });
+        Assert.All(legs.GetProperty("rows").EnumerateArray(),
+                   row => Assert.Equal("Unpaid", row.GetProperty("status").GetString()));
+
+        var balance = (await client.CallJsonAsync("get_balances")).EnumerateArray()
+            .Single(o => o.GetProperty("walletId").GetInt64() == savings).GetProperty("balance").GetDecimal();
+        Assert.Equal(0m, balance);
+    }
+
+    [Fact]
+    public async Task A_transfer_series_refuses_an_ambiguous_amount()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, _) = await setupAsync(client);
+        var savings = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Savings", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var message = await client.CallExpectingErrorAsync("create_transfer_series", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = savings,
+            description = "Card forecast",
+            firstDueDate = past,
+            months = 3,
+            totalValue = 100m,
+            transferValue = 40m,
+        });
+
+        Assert.Contains("not both", message);
+    }
+
     private static async Task<(long walletId, long expenseId)> setupAsync(McpClient client)
     {
         var wallet = await client.CallJsonAsync("save_wallet", new { id = 0, name = "Checking", baseCurrency = "BRL" });

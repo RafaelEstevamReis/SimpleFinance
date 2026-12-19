@@ -22,8 +22,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         """)]
     public TransactionSearchResult SearchTransactions(ClaimsPrincipal? user,
         Manager.SearchTransactionsDate dateType,
-        DateTime start,
-        DateTime end,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end,
         [Description("Omit for every wallet")] long? walletId = null,
         [Description("Omit for every category, 0 for the rows with none (transfer legs)")] long? categoryId = null,
         [Description("Omit for anyone, 0 for the rows with nobody on the other side")] long? counterpartyId = null,
@@ -57,6 +57,44 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
     public TransactionResponse GetTransaction(ClaimsPrincipal? user, long id)
         => TransactionResponse.From(find(Read(user), id));
 
+    [McpServerTool(Name = "get_transactions", Title = "Several transactions by id", ReadOnly = true, OpenWorld = false)]
+    [Description("""
+        Many rows by id, carrying ONLY the field groups you ask for — the cheap way to check what a
+        batch of writes actually stored, instead of one get_transaction per row. 'fields' defaults to
+        Description, Date, Value and Status; 'Description' is the text exactly as stored while 'Text'
+        is the decorated line a search answers, so compare a write against 'description'. Unasked
+        fields are absent from the JSON, not null. Ids that match nothing come back in 'missing'
+        rather than failing the call. At most 300 ids, answered in the order sent.
+        """)]
+    public TransactionDetailResult GetTransactions(ClaimsPrincipal? user,
+        [Description("Ids to read, at most 300. Duplicates are read once")] long[] ids,
+        [Description("Field groups to include. Omit for Description, Date, Value and Status")] TransactionField[]? fields = null)
+    {
+        if (ids.Length == 0) throw new ArgumentException("'ids' must carry at least one transaction");
+        if (ids.Length > maxRows) throw new ArgumentException($"'ids' carries {ids.Length} ids and at most {maxRows} are read at once");
+
+        // A field asked for twice would write the same property twice; a field group is a set
+        var wanted = fields is null || fields.Length == 0 ? TransactionDetail.Default : [.. fields.Distinct()];
+
+        var manager = Read(user);
+        var rows = new List<TransactionDetail>(ids.Length);
+        var missing = new List<long>();
+
+        foreach (var id in ids.Distinct())
+        {
+            var tx = manager.GetTransactionById(id);
+            if (tx is null) missing.Add(id);
+            else rows.Add(TransactionDetail.From(tx, wanted));
+        }
+
+        return new TransactionDetailResult
+        {
+            Found = rows.Count,
+            Missing = [.. missing],
+            Rows = [.. rows],
+        };
+    }
+
     [McpServerTool(Name = "list_overdue", Title = "What is overdue", ReadOnly = true, OpenWorld = false)]
     [Description("""
         Unpaid rows whose due date has passed, newest first — exactly the rows the projection ignores.
@@ -82,8 +120,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         """)]
     public TransactionSummaryResult SummarizeTransactions(ClaimsPrincipal? user,
         SummaryGroupBy groupBy,
-        DateTime start,
-        DateTime end,
+        [Description("First day of the window, UTC, included")] DateTime start,
+        [Description("Last day of the window, UTC, included")] DateTime end,
         Manager.SearchTransactionsDate dateType = Manager.SearchTransactionsDate.EffectiveDate,
         [Description("Omit for every wallet")] long? walletId = null,
         [Description("Omit for every category")] long? categoryId = null,
@@ -257,6 +295,8 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
         true for a card purchase (already committed: later rows are future-dated and paid, which keeps
         the debt on the card), false for a bill to be paid month by month. Label: Numbered '(3/12)' when
         the position informs, Periodic '(Mar/2026)' when the period does, rendered in 'labelCulture'.
+        This writes single transactions on ONE wallet, so it needs a category; a series that moves money
+        between two of your own wallets is create_transfer_series.
         """)]
     public InstallmentsResult CreateInstallments(ClaimsPrincipal? user,
         long walletId,
@@ -279,7 +319,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
             throw new ArgumentException("Send either 'totalValue' or 'installmentValue', not both and not neither");
         }
 
-        var culture = cultureOf(labelCulture);
+        var culture = SeriesLabel.CultureOf(labelCulture);
         var each = installmentValue ?? decimal.Floor(Math.Abs(totalValue!.Value) / installments * 100m) / 100m;
         if (each == 0) throw new ArgumentException("Each installment must be worth something");
 
@@ -298,7 +338,7 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
                 CategoryId = categoryId,
                 CounterpartyId = counterpartyId,
                 InvoiceId = invoiceId,
-                Description = labelOf(description, label, index, installments, due, culture),
+                Description = SeriesLabel.Render(description, label, index, installments, due, culture),
                 Status = paid ? Tables.Transac.PaymentStatus.Paid : Tables.Transac.PaymentStatus.Unpaid,
                 DueDate = due,
                 PaymentDate = due,
@@ -397,39 +437,6 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
                 Rows = [.. rows.Select(TransactionLine.From)],
             };
         });
-    }
-
-    /// <summary>
-    /// The description a row of the series carries. The label is what makes the row readable on its
-    /// own in every view, and the form follows the intent: a position when the series ends, a period
-    /// when it just repeats
-    /// </summary>
-    private static string labelOf(string description, InstallmentLabel label, int index, int count, DateTime due, CultureInfo culture)
-        => label switch
-        {
-            InstallmentLabel.Numbered => $"{description} ({index + 1}/{count})",
-            // Some cultures abbreviate with a dot ('fev./2026'); the label reads better without it
-            InstallmentLabel.Periodic => $"{description} ({culture.TextInfo.ToTitleCase(due.ToString("MMM/yyyy", culture)).Replace(".", string.Empty)})",
-            InstallmentLabel.None => description,
-            _ => throw new InvalidOperationException($"Unknown label '{label}'"),
-        };
-
-    /// <summary>
-    /// The culture a periodic label is rendered in. A person may keep a national and a foreign
-    /// account, so this is per call and never a server-wide setting
-    /// </summary>
-    private static CultureInfo cultureOf(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return CultureInfo.InvariantCulture;
-
-        try
-        {
-            return CultureInfo.GetCultureInfo(name);
-        }
-        catch (CultureNotFoundException)
-        {
-            throw new ArgumentException($"'{name}' is not a known culture");
-        }
     }
 
     /// <summary>
