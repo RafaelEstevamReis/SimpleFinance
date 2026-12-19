@@ -53,9 +53,14 @@ public class TransactionTools(ManagerCache managers, AccountWriteLock locks) : A
     }
 
     [McpServerTool(Name = "get_transaction", Title = "A single transaction", ReadOnly = true, OpenWorld = false)]
-    [Description("One transaction by id, with both dates, both values and the effective pair.")]
-    public TransactionResponse GetTransaction(ClaimsPrincipal? user, long id)
-        => TransactionResponse.From(find(Read(user), id));
+    [Description("""
+        One transaction by id. The dates and the values are folded by what happened, each on its own:
+        a row that has not happened (Unpaid, Reversed) carries only the due side; one that happened as
+        agreed carries only the effective side; one that happened differently carries both. So a bill
+        paid on time with interest answers 'effectiveDate' and 'dueValue' plus 'paidValue'.
+        """)]
+    public TransactionRecord GetTransaction(ClaimsPrincipal? user, long id)
+        => TransactionRecord.From(find(Read(user), id));
 
     [McpServerTool(Name = "get_transactions", Title = "Several transactions by id", ReadOnly = true, OpenWorld = false)]
     [Description("""

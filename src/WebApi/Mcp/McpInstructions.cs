@@ -35,10 +35,13 @@ internal static class McpInstructions
           nothing filters by, and an invoice is hidden with 'isCancelled'.
 
         Every transaction carries two dates and two values: 'dueDate'/'dueValue' is the plan and
-        'paymentDate'/'paidValue' is the cash. 'effectiveDate'/'effectiveValue' is the paid pair
-        when paid and the due pair otherwise. When searching, 'dateType' picks which date rules
-        the window: DueDate is the bills view, PaymentDate the cash view, EffectiveDate the
-        timeline. Send and expect UTC.
+        'paymentDate'/'paidValue' is the cash, and a write sends both. A read folds them, the date
+        and the value decided on their own: a row that did not happen (Unpaid, Reversed) answers
+        only the due side, one that happened as agreed answers only 'effectiveDate'/'effectiveValue',
+        and one that happened differently answers both sides. A field you do not see is a field
+        with nothing to say — never a zero. When searching, 'dateType' picks which date rules the
+        window: DueDate is the bills view, PaymentDate the cash view, EffectiveDate the timeline.
+        Send and expect UTC.
 
         Three balances, and they are allowed to disagree: get_balances without a date is the
         committed balance and is the home-screen number; with a date it is a projection that adds
@@ -61,6 +64,11 @@ internal static class McpInstructions
         A series is written as real rows and never as a rule: create_installments for N monthly
         transactions on one wallet, create_transfer_series for N monthly pairs between two of your
         own wallets. Both label the rows '(3/12)' or '(Mar/2026)'.
+
+        To fix a text, rename_transactions (one literal text per id) or relabel_series (the label
+        recomputed from each row's own date). They write the description and nothing else — never
+        reconstruct a row through save_transaction or update_transfer just to change its text, since
+        both replace everything you send. Renaming one leg of a transfer renames the pair.
 
         A statement is read on the server: import_statement parses it, scans it for duplicates and
         keeps the batch for 20 minutes; commit_import writes it. Never send the same file twice.

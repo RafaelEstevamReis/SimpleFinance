@@ -19,7 +19,15 @@ internal static class McpJson
     /// </summary>
     private static JsonSerializerOptions create()
     {
-        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            // The web default escapes every non-ASCII character, so 'ã' travels as '\u00E3':
+            // six bytes instead of two, on every description, in every answer. This encoder emits
+            // them as themselves and still escapes what matters ('<', '>', '&', '''), which the
+            // relaxed one does not — nothing here is ever injected into a page, but an encoder
+            // that is safe for free is the one to pick
+            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        };
         options.Converters.Add(new UtcDateTimeConverter());
         options.Converters.Add(new NullableUtcDateTimeConverter());
         // Statuses, types and enums of the search travel as names, as they do over HTTP

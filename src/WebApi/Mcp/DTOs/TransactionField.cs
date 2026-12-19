@@ -36,7 +36,8 @@ public enum TransactionField
     /// </summary>
     Due,
     /// <summary>
-    /// 'paymentDate' and 'paidValue': the cash, which is only meaningful while the row is Paid
+    /// 'paymentDate' and 'paidValue': the cash. Both are absent on a row that is not Paid — it
+    /// has no cash, and the columns only hold a copy of the due pair
     /// </summary>
     Paid,
     /// <summary>

@@ -307,6 +307,153 @@ public class McpWriteTests(McpTestHost host)
         Assert.Contains("not both", message);
     }
 
+    [Fact]
+    public async Task A_rename_writes_the_text_and_leaves_the_money_alone()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, expenseId) = await setupAsync(client);
+
+        var id = (await client.CallJsonAsync("save_transaction", new
+        {
+            id = 0,
+            walletId,
+            categoryId = expenseId,
+            description = "Powr",
+            dueDate = past,
+            paymentDate = past.AddDays(3),
+            dueValue = 100m,
+            paidValue = 118m,
+            status = "Paid",
+        })).GetProperty("id").GetInt64();
+
+        var renamed = await client.CallJsonAsync("rename_transactions",
+            new { rows = new[] { new { id, description = "Power" } } });
+
+        Assert.Equal(1, renamed.GetProperty("requested").GetInt32());
+        Assert.Equal(1, renamed.GetProperty("written").GetInt32());
+        Assert.Equal(0, renamed.GetProperty("rows").EnumerateArray().Single().GetProperty("siblingId").GetInt64());
+
+        // Everything the caller did not send is still what it was: this is the write that does not
+        // ask for the record back
+        var row = await client.CallJsonAsync("get_transaction", new { id });
+        Assert.Equal("Power", row.GetProperty("description").GetString());
+        Assert.Equal("Paid", row.GetProperty("status").GetString());
+        Assert.Equal(past, row.GetProperty("dueDate").GetDateTime().ToUniversalTime());
+        Assert.Equal(past.AddDays(3), row.GetProperty("paymentDate").GetDateTime().ToUniversalTime());
+        Assert.Equal(-100m, row.GetProperty("dueValue").GetDecimal());
+        Assert.Equal(-118m, row.GetProperty("paidValue").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Renaming_one_leg_renames_the_pair_and_says_so()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, _) = await setupAsync(client);
+        var savings = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Savings", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var pair = await client.CallJsonAsync("create_transfer", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = savings,
+            description = "Dep",
+            value = 500m,
+            dueDate = past,
+            paid = true,
+        });
+        var source = pair.GetProperty("source").GetProperty("id").GetInt64();
+        var destination = pair.GetProperty("destination").GetProperty("id").GetInt64();
+
+        var renamed = await client.CallJsonAsync("rename_transactions",
+            new { rows = new[] { new { id = destination, description = "Deposit" } } });
+
+        // One id was named and two rows were written, and the leg nobody asked for is named back
+        Assert.Equal(1, renamed.GetProperty("requested").GetInt32());
+        Assert.Equal(2, renamed.GetProperty("written").GetInt32());
+        Assert.Equal(source, renamed.GetProperty("rows").EnumerateArray().Single().GetProperty("siblingId").GetInt64());
+
+        var both = await client.CallJsonAsync("get_transfer", new { id = source });
+        Assert.Equal("◀ Deposit", both.GetProperty("source").GetProperty("text").GetString());
+        Assert.Equal("▶ Deposit", both.GetProperty("destination").GetProperty("text").GetString());
+        // The pair still moves the same money, in the same direction
+        Assert.Equal(-500m, both.GetProperty("source").GetProperty("value").GetDecimal());
+        Assert.Equal(500m, both.GetProperty("destination").GetProperty("value").GetDecimal());
+
+        // Both legs with the same text is one write, not two
+        var again = await client.CallJsonAsync("rename_transactions", new
+        {
+            rows = new[]
+            {
+                new { id = source, description = "Savings deposit" },
+                new { id = destination, description = "Savings deposit" },
+            },
+        });
+        Assert.Equal(1, again.GetProperty("requested").GetInt32());
+        Assert.Equal(2, again.GetProperty("written").GetInt32());
+
+        // Two texts for one pair is refused, and nothing is written
+        var message = await client.CallExpectingErrorAsync("rename_transactions", new
+        {
+            rows = new[]
+            {
+                new { id = source, description = "Out" },
+                new { id = destination, description = "In" },
+            },
+        });
+        Assert.Contains("two different texts", message);
+        Assert.Equal("Savings deposit",
+            (await client.CallJsonAsync("get_transaction", new { id = source })).GetProperty("description").GetString());
+    }
+
+    [Fact]
+    public async Task A_series_relabels_itself_from_each_rows_own_date()
+    {
+        await using var client = await host.ConnectAsync(host.NewAccount());
+        var (walletId, _) = await setupAsync(client);
+        var card = (await client.CallJsonAsync("save_wallet", new { id = 0, name = "Card", baseCurrency = "BRL" }))
+            .GetProperty("id").GetInt64();
+
+        var series = await client.CallJsonAsync("create_transfer_series", new
+        {
+            sourceWalletId = walletId,
+            destinationWalletId = card,
+            description = "Forecast",
+            firstDueDate = past,
+            months = 3,
+            transferValue = 2000m,
+        });
+
+        // Sent out of order and by whichever leg: the counter still follows the calendar
+        var ids = series.GetProperty("pairs").EnumerateArray()
+                        .Select(o => o.GetProperty("destinationId").GetInt64())
+                        .Reverse()
+                        .ToArray();
+
+        var relabelled = await client.CallJsonAsync("relabel_series", new
+        {
+            ids,
+            description = "Card forecast",
+            label = "Numbered",
+        });
+
+        Assert.Equal(3, relabelled.GetProperty("requested").GetInt32());
+        Assert.Equal(6, relabelled.GetProperty("written").GetInt32());
+        Assert.Equal(["Card forecast (1/3)", "Card forecast (2/3)", "Card forecast (3/3)"],
+                     relabelled.GetProperty("rows").EnumerateArray()
+                               .Select(o => o.GetProperty("description").GetString()!)
+                               .ToArray());
+
+        var texts = await client.CallJsonAsync("get_transactions", new
+        {
+            ids = series.GetProperty("pairs").EnumerateArray().Select(o => o.GetProperty("sourceId").GetInt64()).ToArray(),
+            fields = new[] { "Description" },
+        });
+        Assert.Equal(["Card forecast (1/3)", "Card forecast (2/3)", "Card forecast (3/3)"],
+                     texts.GetProperty("rows").EnumerateArray()
+                          .Select(o => o.GetProperty("description").GetString()!)
+                          .ToArray());
+    }
+
     private static async Task<(long walletId, long expenseId)> setupAsync(McpClient client)
     {
         var wallet = await client.CallJsonAsync("save_wallet", new { id = 0, name = "Checking", baseCurrency = "BRL" });

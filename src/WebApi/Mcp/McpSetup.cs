@@ -46,6 +46,7 @@ internal static class McpSetup
                 .WithTools<ReportTools>(McpJson.Options)
                 .WithTools<TransactionTools>(McpJson.Options)
                 .WithTools<TransferTools>(McpJson.Options)
+                .WithTools<RenameTools>(McpJson.Options)
                 .WithTools<InvoiceTools>(McpJson.Options)
                 .WithTools<ScenarioTools>(McpJson.Options)
                 .WithTools<ChangeLogTools>(McpJson.Options)

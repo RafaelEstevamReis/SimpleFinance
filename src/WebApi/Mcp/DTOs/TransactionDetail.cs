@@ -144,8 +144,14 @@ public record TransactionDetail
                     detail.DueValue = tx.DueValue;
                     break;
                 case TransactionField.Paid:
-                    detail.PaymentDate = tx.PaymentDate;
-                    detail.PaidValue = tx.PaidValue;
+                    // A row that was not paid has no cash to report: the columns hold the due pair
+                    // copied over, and answering those as 'paid' is the phantom payment this
+                    // surface refuses to show
+                    if (tx.Status == Tables.Transac.PaymentStatus.Paid)
+                    {
+                        detail.PaymentDate = tx.PaymentDate;
+                        detail.PaidValue = tx.PaidValue;
+                    }
                     break;
                 case TransactionField.Wallet: detail.WalletId = tx.WalletId; break;
                 case TransactionField.Category: detail.CategoryId = tx.CategoryId; break;

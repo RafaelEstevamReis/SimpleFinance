@@ -61,7 +61,10 @@ the tools call the same library. What the tool catalogue will not tell you:
   entering one. `dueDate` shows up only when it is **not** the date above — a bill paid late, an
   installment charged before its due day — so a write that moved only the due date still shows its
   work. The full record, with both dates, both values and the counterparty, is what `get_transaction`
-  answers, and it is an edit screen's concern. For several rows at once there is `get_transactions`,
+  answers — with its dates and values **folded by what happened**, each decided on its own: a row
+  that did not happen carries only the due side, one that happened as agreed only the effective
+  side, one that happened differently both. That is MCP only; the REST endpoint keeps all six
+  fields. For several rows at once there is `get_transactions`,
   which takes the ids and the **field groups** you want and leaves everything else out of the JSON —
   that is how you verify a batch of writes without paying for a dozen whole records, and its
   `description` is the raw text, with no prefix on it to confuse with the content.
@@ -353,6 +356,13 @@ itself **in the description**, so the label travels into every view with no extr
 `(3/12)` on an electricity bill tells the person nothing. Pick the label from the intent — and strip
 it before comparing descriptions, because `Rent (3/12)` and `Rent (Mar/2026)` are the same bill
 wearing a counter.
+
+**Renaming a series is its own verb.** The text of a row is the one field that is fixed on its own,
+without the values, the dates or the status coming along — rebuilding a row to change its name is
+how a `Paid` becomes an `Unpaid` by accident. Two shapes, because one of them infers and the other
+does not: a literal text per row, and a base text whose label each row recomputes **from its own due
+date**. The counter form only counts correctly over the whole series, so a partial selection either
+sends every row or uses the period form.
 
 **Cloning is a separate verb** from recurrence: "another one just like this, now", not "this one and N
 more ahead".
